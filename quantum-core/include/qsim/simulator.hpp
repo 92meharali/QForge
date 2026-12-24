@@ -57,6 +57,8 @@ public:
     /// Sample measurement outcomes from the current state (circuit should be fully run)
     std::vector<std::pair<int, int>> sample_shots(int shots);
 
+    std::vector<std::pair<int, int>> sample_shots(int shots, std::uint32_t seed) const;
+
     /// History for undo during editing (not simulation steps)
     void push_history(const Circuit& circuit);
     bool undo(Circuit& circuit);

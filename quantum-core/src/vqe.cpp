@@ -2,8 +2,43 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
+#include <stdexcept>
+#include "qsim/gates.hpp"
 
 namespace qsim {
+namespace {
+
+// Shift one physical rotation at a time, then accumulate the chain rule for
+// shared gamma and beta. Shifting an entire layer by pi/2 loses frequencies.
+std::vector<double> qaoa_gradient(const QAOAMaxCutAnsatz& ansatz,
+                                  const std::vector<double>& params,
+                                  const Hamiltonian& objective, int shots, std::mt19937& rng) {
+    std::vector<QAOAMaxCutAnsatz::Binding> bindings;
+    auto circuit = ansatz.build_with_bindings(params, bindings);
+    std::vector<double> gradient(params.size());
+    auto evaluate = [&] {
+        StateVector state(circuit.num_qubits);
+        // This ansatz emits its gates in execution order.
+        for (const auto& op : circuit.ops)
+            apply_gate(state, op.kind, op.qubit, op.qubit2, op.qubit3, op.param1);
+        return objective.expectation_shots(state, shots, rng);
+    };
+    for (auto [operation, parameter, scale] : bindings) {
+        if (parameter >= params.size()) continue;
+        auto& angle = circuit.ops[operation].param1;
+        const double original = angle;
+        angle = original + std::numbers::pi / 2;
+        const double plus = evaluate();
+        angle = original - std::numbers::pi / 2;
+        const double minus = evaluate();
+        angle = original;
+        gradient[parameter] += scale * (plus - minus) / 2;
+    }
+    return gradient;
+}
+} // namespace
+
 
 VQEExperiment::VQEExperiment(Hamiltonian hamiltonian, std::shared_ptr<Ansatz> ansatz)
     : hamiltonian_(std::move(hamiltonian)), ansatz_(std::move(ansatz)) {}
@@ -33,7 +68,35 @@ std::unique_ptr<OptimizerSession> VQEExperiment::create_session(const OptimizerC
     auto cost_fn = [this](const std::vector<double>& p) {
         return this->evaluate_energy(p);
     };
-    return std::make_unique<OptimizerSession>(cost_fn, std::move(initial_params), config);
+    auto session = std::make_unique<OptimizerSession>(cost_fn, std::move(initial_params), config);
+    if (ansatz_ && ansatz_->kind() == AnsatzKind::QAOAMaxCut) {
+        session->set_shift_gradient([this](const auto& p) {
+            return qaoa_gradient(dynamic_cast<const QAOAMaxCutAnsatz&>(*ansatz_), p, hamiltonian_, shots_, rng_);
+        });
+    } else if (ansatz_ && ansatz_->kind() == AnsatzKind::CustomCircuit) {
+        session->set_shift_gradient([this, cost_fn](const std::vector<double>& p) {
+            auto grad = parameter_shift_gradient(cost_fn, p);
+            auto shifted = p;
+            std::size_t i = 0;
+            for (const auto& op : ansatz_->build_circuit(p).ordered_gates()) {
+                if (!gate_info(op.kind).is_parametric) continue;
+                if (i >= p.size()) break;
+                // Controlled rotations also have frequency 1/2. The extra pair
+                // at +/-pi corrects it without changing the frequency-1 term.
+                if (op.kind == GateKind::CRx || op.kind == GateKind::CRy || op.kind == GateKind::CRz) {
+                    shifted[i] = p[i] + std::numbers::pi;
+                    const double plus = cost_fn(shifted);
+                    shifted[i] = p[i] - std::numbers::pi;
+                    const double minus = cost_fn(shifted);
+                    shifted[i] = p[i];
+                    grad[i] += (1 - std::numbers::sqrt2) * (plus - minus) / 4;
+                }
+                ++i;
+            }
+            return grad;
+        });
+    }
+    return session;
 }
 
 std::vector<std::vector<double>> VQEExperiment::compute_2d_landscape(
@@ -128,7 +191,11 @@ std::unique_ptr<OptimizerSession> QAOAExperiment::create_session(const Optimizer
     auto cost_fn = [this](const std::vector<double>& p) {
         return this->evaluate_cost(p);
     };
-    return std::make_unique<OptimizerSession>(cost_fn, std::move(initial_params), config);
+    auto session = std::make_unique<OptimizerSession>(cost_fn, std::move(initial_params), config);
+    session->set_shift_gradient([this](const auto& p) {
+        return qaoa_gradient(ansatz_, p, qaoa_min_hamiltonian_, shots_, rng_);
+    });
+    return session;
 }
 
 std::vector<std::vector<double>> QAOAExperiment::compute_2d_landscape(

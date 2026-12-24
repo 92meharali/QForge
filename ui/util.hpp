@@ -15,8 +15,8 @@ struct AppSettings {
     bool collapse_on_measure = false;
     int initial_state = 0;
     int shot_count = 1024;
-    int window_width = 820;
-    int window_height = 920;
+    int window_width = 1240;
+    int window_height = 810;
     std::vector<std::string> recent_files;
 
     static std::filesystem::path config_dir();
@@ -30,6 +30,7 @@ struct AppSettings {
 
 struct GLFWwindow;
 
+std::string resource_dir();
 std::string resolve_presets_dir(int argc, char** argv);
 bool export_app_icon_png(const std::string& path, int size = 128);
 void setup_linux_desktop_integration();

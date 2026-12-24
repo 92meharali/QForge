@@ -4,7 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
-#include <unordered_map>
+#include <stdexcept>
 
 namespace qsim {
 
@@ -128,19 +128,23 @@ const StateVector* Simulator::checkpoint_state(int step) const {
 }
 
 std::vector<std::pair<int, int>> Simulator::sample_shots(int shots) {
+    return sample_shots(shots, rng_());
+}
+
+std::vector<std::pair<int, int>> Simulator::sample_shots(int shots, std::uint32_t seed) const {
     if (shots <= 0) return {};
-    std::unordered_map<int, int> counts;
-    counts.reserve(static_cast<std::size_t>(shots));
-    for (int i = 0; i < shots; ++i) {
-        ++counts[state_.sample(rng_)];
-    }
+    if (state_.norm() < kEpsilon) throw std::runtime_error("Cannot sample an empty state");
+    const auto weights = state_.probabilities();
+    std::discrete_distribution<int> sample(weights.begin(), weights.end());
+    std::mt19937 generator(seed);
+    std::vector<int> counts(weights.size());
+    for (int i = 0; i < shots; ++i) ++counts[sample(generator)];
     std::vector<std::pair<int, int>> result;
-    result.reserve(counts.size());
-    for (const auto& [index, count] : counts) {
-        result.emplace_back(index, count);
+    for (std::size_t i = 0; i < counts.size(); ++i) {
+        if (counts[i]) result.emplace_back(i, counts[i]);
     }
-    std::sort(result.begin(), result.end(),
-              [](const auto& a, const auto& b) { return a.second > b.second; });
+    std::stable_sort(result.begin(), result.end(),
+                     [](const auto& a, const auto& b) { return a.second > b.second; });
     return result;
 }
 
@@ -158,7 +162,7 @@ QubitView compute_qubit_view(const StateVector& state, int qubit) {
     }
     view.prob_one = 1.0 - view.prob_zero;
     view.bloch_x = 2.0 * rho01.real();
-    view.bloch_y = 2.0 * rho01.imag();
+    view.bloch_y = -2.0 * rho01.imag();
     view.bloch_z = view.prob_zero - view.prob_one;
     return view;
 }

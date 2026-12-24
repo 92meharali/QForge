@@ -1,6 +1,7 @@
 #pragma once
 
 #include "qsim/ansatz.hpp"
+#include "qsim/analysis.hpp"
 #include "qsim/circuit.hpp"
 #include "qsim/gates.hpp"
 #include "qsim/json_io.hpp"
@@ -73,6 +74,23 @@ struct AppState {
     qsim::InitialStatePreset initial_state = qsim::InitialStatePreset::AllZero;
     int shot_count = 1024;
     int min_time_columns = 8;
+    int seed = 42;
+    bool fixed_seed = true;
+    int inspected_qubit = 0;
+    int analysis_tab = 0;
+    int sweep_gate_id = -1;
+    int sweep_qubit = 0;
+    std::vector<qsim::SweepPoint> sweep;
+    std::optional<qsim::StateVector> reference;
+    std::string circuit_name = "Untitled";
+    double phi = 0, lambda = 0;
+    bool show_gate_help = false;
+
+    void cancel_placement();
+    void load_example(const std::string& stem);
+    void replace_circuit(qsim::Circuit next, const std::string& name, const std::string& description = {});
+    void commit_edit();
+    void seek(int step);
 
     std::vector<std::pair<int, int>> shot_histogram;
 
@@ -102,6 +120,8 @@ struct AppState {
     VQEHamiltonianPreset vqe_h_preset = VQEHamiltonianPreset::XX_ZZ;
     VQEAnsatzPreset vqe_ansatz_preset = VQEAnsatzPreset::TwoQubitMinimal;
     int vqe_num_qubits = 2;
+    double vqe_reference = 0;
+    std::string vqe_input_error;
     double vqe_h2_distance = 0.7414;
     double vqe_ising_j = 1.0;
     double vqe_ising_g = 0.5;
@@ -136,7 +156,6 @@ struct AppState {
     int qaoa_new_edge_v = 1;
 
     void sync_simulator();
-    void reset_simulation();
     int place_gate(int qubit, int column);
     void erase_at(int qubit, int column);
     bool try_load_circuit_file(const std::string& path);
@@ -155,7 +174,6 @@ struct AppState {
     void apply_settings();
     void persist_settings(int window_w, int window_h);
     void run_shots();
-    void apply_initial_state();
 
     // VQE Studio Methods
     void init_vqe();

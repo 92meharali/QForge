@@ -38,6 +38,8 @@ echo ==^> Assembling portable bundle...
 if exist "%DIST%" rmdir /s /q "%DIST%"
 mkdir "%DIST%\presets"
 copy /y "%BIN%" "%DIST%\quantum-lab.exe" >nul
+copy /y "%BUILD%\ui\*.ttf" "%DIST%\" >nul
+xcopy /e /i /y "%ROOT%\packaging\licenses" "%DIST%\licenses" >nul
 xcopy /e /i /y "%ROOT%\presets\*" "%DIST%\presets\" >nul
 copy /y "%ROOT%\packaging\run-quantum-lab.bat" "%DIST%\run.bat" >nul
 copy /y "%ROOT%\packaging\README-portable-windows.txt" "%DIST%\README.txt" >nul

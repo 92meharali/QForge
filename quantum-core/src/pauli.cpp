@@ -129,9 +129,11 @@ double PauliTerm::expectation_shots(const StateVector& state, int shots, std::mt
         }
     }
 
+    const auto weights = meas_state.probabilities();
+    std::discrete_distribution<int> sample(weights.begin(), weights.end());
     int parity_sum = 0;
     for (int s = 0; s < shots; ++s) {
-        const int sample_idx = meas_state.sample(rng);
+        const int sample_idx = sample(rng);
         int parity = 0;
         for (const auto& [q, op] : ops) {
             if (op != PauliOp::I) {
@@ -340,6 +342,7 @@ Hamiltonian Hamiltonian::from_string(const std::string& str, int num_qubits) {
             char* end_ptr = nullptr;
             double val = std::strtod(token.c_str(), &end_ptr);
             if (end_ptr != token.c_str() && *end_ptr == '\0') {
+                if (!std::isfinite(val)) throw std::invalid_argument("Expected a finite coefficient.");
                 if (has_coeff) {
                     finish_term();
                 }
@@ -349,10 +352,17 @@ Hamiltonian Hamiltonian::from_string(const std::string& str, int num_qubits) {
                 // Parse Pauli token, e.g. "X0", "Z1", "Y0", "I"
                 char p_char = token[0];
                 PauliOp op = char_to_pauli(p_char);
-                if (op != PauliOp::I && token.size() > 1) {
-                    int q = std::atoi(token.c_str() + 1);
-                    current_ops.push_back({q, op});
+                if (token == "I" || token == "i") {
+                    has_coeff = true;
+                    continue;
                 }
+                if (op == PauliOp::I || token.size() < 2 || token.find_first_not_of("0123456789",1) != std::string::npos)
+                    throw std::invalid_argument("Expected a Pauli term such as X0 or Z1.");
+                const int q = std::stoi(token.substr(1));
+                if (q >= num_qubits) throw std::invalid_argument("Pauli index outside the register.");
+                if (std::any_of(current_ops.begin(), current_ops.end(),[q](auto pair){return pair.first == q;}))
+                    throw std::invalid_argument("Repeated qubit in a Pauli term.");
+                current_ops.push_back({q, op});
             }
         }
     }

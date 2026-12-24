@@ -193,6 +193,13 @@ std::vector<double> QAOAMaxCutAnsatz::default_initial_params() const {
 }
 
 Circuit QAOAMaxCutAnsatz::build_circuit(const std::vector<double>& params) const {
+    std::vector<Binding> unused;
+    return build_with_bindings(params, unused);
+}
+
+Circuit QAOAMaxCutAnsatz::build_with_bindings(const std::vector<double>& params,
+                                             std::vector<Binding>& bindings) const {
+    bindings.clear();
     Circuit c;
     c.num_qubits = graph_.num_nodes();
     int op_id = 1;
@@ -216,6 +223,7 @@ Circuit QAOAMaxCutAnsatz::build_circuit(const std::vector<double>& params) const
             const double rz_angle = -gamma * e.weight;
             c.add_op({GateKind::CNOT, col, e.u, e.v, -1, 0.0, 0.0, 0.0, op_id++});
             col++;
+            bindings.push_back({c.ops.size(), g_idx, -e.weight});
             c.add_op({GateKind::Rz, col, e.v, -1, -1, rz_angle, 0.0, 0.0, op_id++});
             col++;
             c.add_op({GateKind::CNOT, col, e.u, e.v, -1, 0.0, 0.0, 0.0, op_id++});
@@ -224,6 +232,7 @@ Circuit QAOAMaxCutAnsatz::build_circuit(const std::vector<double>& params) const
 
         // Mixer unitary: Rx(2 * beta) on each qubit
         for (int q = 0; q < c.num_qubits; ++q) {
+            bindings.push_back({c.ops.size(), b_idx, 2.0});
             c.add_op({GateKind::Rx, col, q, -1, -1, 2.0 * beta, 0.0, 0.0, op_id++});
         }
         col++;

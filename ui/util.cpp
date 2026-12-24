@@ -31,6 +31,12 @@
 #include <unistd.h>
 #endif
 
+#ifdef __APPLE__
+std::string mac_resource_dir();
+void mac_open_link(const char* url);
+std::optional<std::string> mac_file_dialog(const char* title, const char* default_name);
+#endif
+
 namespace fs = std::filesystem;
 
 namespace {
@@ -42,6 +48,8 @@ std::string exe_dir() {
     if (len == 0 || len >= MAX_PATH) return fs::current_path().string();
     return fs::path(buf).parent_path().string();
 }
+#elif defined(__APPLE__)
+std::string exe_dir() { return mac_resource_dir(); }
 #else
 std::string exe_dir() {
     char buf[PATH_MAX];
@@ -72,13 +80,13 @@ std::vector<std::uint8_t> render_phi_icon(int size) {
 
     for (int y = 0; y < size; ++y) {
         for (int x = 0; x < size; ++x) {
-            put_rgba(img, size, size, x, y, 48, 48, 48);
+            put_rgba(img, size, size, x, y, 18, 27, 40);
             const float px = static_cast<float>(x) + 0.5f;
             const float py = static_cast<float>(y) + 0.5f;
             const float dist = std::hypot(px - cx, py - cy);
             const bool ring = std::abs(dist - radius) <= stroke;
             const bool stem = std::abs(px - cx) <= stroke && std::abs(py - cy) <= line_half;
-            if (ring || stem) put_rgba(img, size, size, x, y, 255, 255, 255);
+            if (ring || stem) put_rgba(img, size, size, x, y, 92, 233, 193);
         }
     }
     return img;
@@ -105,7 +113,7 @@ std::optional<std::string> win32_dialog(const char* title, const char* filter,
     if (!(save ? GetSaveFileNameA(&ofn) : GetOpenFileNameA(&ofn))) return std::nullopt;
     return std::string(filename);
 }
-#else
+#elif !defined(__APPLE__)
 std::optional<std::string> zenity_dialog(const char* args) {
     std::array<char, 4096> buffer{};
     const std::string cmd = std::string("zenity ") + args + " 2>/dev/null";
@@ -123,6 +131,8 @@ std::optional<std::string> zenity_dialog(const char* args) {
 #endif
 
 }  // namespace
+
+std::string resource_dir() { return exe_dir(); }
 
 std::string resolve_presets_dir(int argc, char** argv) {
     if (argc > 1 && argv[1][0]) return argv[1];
@@ -199,7 +209,9 @@ void set_window_icon(GLFWwindow* window) {
     }
     GLFWimage images[5] = {{16, 16, s16.data()},  {32, 32, s32.data()},  {48, 48, s48.data()},
                            {64, 64, s64.data()}, {128, 128, s128.data()}};
+#ifndef __APPLE__
     glfwSetWindowIcon(window, 5, images);
+#endif
 }
 
 void draw_phi_logo(ImDrawList* dl, ImVec2 center, float radius, ImU32 color, float thickness) {
@@ -277,6 +289,8 @@ void AppSettings::add_recent_file(const std::string& path) {
 void open_external_url(const char* url) {
 #ifdef _WIN32
     ShellExecuteA(nullptr, "open", url, nullptr, nullptr, SW_SHOWNORMAL);
+#elif defined(__APPLE__)
+    mac_open_link(url);
 #else
     std::system((std::string("xdg-open '") + url + "' >/dev/null 2>&1").c_str());
 #endif
@@ -286,6 +300,8 @@ std::optional<std::string> native_open_file_dialog(const char* title, const char
 #ifdef _WIN32
     const char* f = linux_style_filter(filter) ? "JSON Files\0*.json\0All Files (*.*)\0*.*\0\0" : filter;
     return win32_dialog(title, f, nullptr, false);
+#elif defined(__APPLE__)
+    return mac_file_dialog(title, nullptr);
 #else
     return zenity_dialog((std::string("--file-selection --title=\"") + title + "\" --file-filter=\"" +
                           filter + "\"")
@@ -298,6 +314,8 @@ std::optional<std::string> native_save_file_dialog(const char* title, const char
 #ifdef _WIN32
     const char* f = linux_style_filter(filter) ? "JSON Files\0*.json\0All Files (*.*)\0*.*\0\0" : filter;
     return win32_dialog(title, f, default_name, true);
+#elif defined(__APPLE__)
+    return mac_file_dialog(title, default_name);
 #else
     return zenity_dialog((std::string("--file-selection --save --confirm-overwrite --title=\"") +
                           title + "\" --filename=\"" + default_name + "\" --file-filter=\"" + filter + "\"")
@@ -418,6 +436,8 @@ bool png_glyph(char ch, int row, unsigned char& bits) {
         {'R', {0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11}}, {'+', {0x04, 0x04, 0x1F, 0x04, 0x04, 0x00, 0x00}},
         {'|', {0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04}}, {'>', {0x10, 0x08, 0x04, 0x02, 0x04, 0x08, 0x10}},
         {'-', {0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00}}, {'q', {0x00, 0x00, 0x0E, 0x11, 0x11, 0x0F, 0x01}},
+        {'I', {0x1F,4,4,4,4,4,0x1F}}, {'U', {17,17,17,17,17,17,14}},
+        {'x', {0,0,17,10,4,10,17}}, {'y', {0,0,17,17,15,1,14}}, {'z', {0,0,31,2,4,8,31}},
         {'t', {0x08, 0x08, 0x1C, 0x08, 0x08, 0x09, 0x06}},
     };
     for (const auto& g : glyphs) {
@@ -506,30 +526,6 @@ std::vector<std::uint8_t> render_circuit_rgba(const qsim::Circuit& circuit, int 
         png_text(img, out_w, out_h, x + 16, oy + 8, hdr, png_black(), 1);
     }
 
-    std::unordered_set<int> drawn;
-    for (const auto& op : circuit.ops) {
-        if (drawn.count(op.id)) continue;
-        if (op.column < 0 || op.column >= cols) continue;
-        const int cx = ox + kPngLabelW + op.column * kPngCellW + kPngCellW / 2;
-        auto row_cy = [&](int q) { return oy + kPngHeaderH + q * kPngCellH + kPngCellH / 2; };
-        switch (op.kind) {
-            case qsim::GateKind::CNOT:
-                png_cnot(img, out_w, out_h, cx, row_cy(op.qubit), row_cy(op.qubit2));
-                drawn.insert(op.id);
-                break;
-            case qsim::GateKind::CZ:
-                png_cz(img, out_w, out_h, cx, row_cy(op.qubit), row_cy(op.qubit2));
-                drawn.insert(op.id);
-                break;
-            case qsim::GateKind::CCX:
-                png_ccx(img, out_w, out_h, cx, row_cy(op.qubit), row_cy(op.qubit2), row_cy(op.qubit3));
-                drawn.insert(op.id);
-                break;
-            default:
-                break;
-        }
-    }
-
     for (int q = 0; q < n; ++q) {
         const int row_y = oy + kPngHeaderH + q * kPngCellH;
         png_inset(img, out_w, out_h, ox, row_y, ox + kPngLabelW, row_y + kPngCellH, png_gray());
@@ -549,6 +545,11 @@ std::vector<std::uint8_t> render_circuit_rgba(const qsim::Circuit& circuit, int 
                 case qsim::GateKind::CZ:
                 case qsim::GateKind::CCX:
                     break;
+                case qsim::GateKind::SWAP:
+                case qsim::GateKind::CRx:
+                case qsim::GateKind::CRy:
+                case qsim::GateKind::CRz:
+                    break;
                 case qsim::GateKind::Measure:
                     png_measure(img, out_w, out_h, cx, cy);
                     break;
@@ -558,6 +559,48 @@ std::vector<std::uint8_t> render_circuit_rgba(const qsim::Circuit& circuit, int 
             }
         }
     }
+    std::unordered_set<int> drawn;
+    for (const auto& op : circuit.ops) {
+        if (drawn.count(op.id)) continue;
+        if (op.column < 0 || op.column >= cols) continue;
+        const int cx = ox + kPngLabelW + op.column * kPngCellW + kPngCellW / 2;
+        auto row_cy = [&](int q) { return oy + kPngHeaderH + q * kPngCellH + kPngCellH / 2; };
+        switch (op.kind) {
+            case qsim::GateKind::CNOT:
+                png_cnot(img, out_w, out_h, cx, row_cy(op.qubit), row_cy(op.qubit2));
+                drawn.insert(op.id);
+                break;
+            case qsim::GateKind::CZ:
+                png_cz(img, out_w, out_h, cx, row_cy(op.qubit), row_cy(op.qubit2));
+                drawn.insert(op.id);
+                break;
+            case qsim::GateKind::SWAP:
+                png_line(img,out_w,out_h,cx,row_cy(op.qubit),cx,row_cy(op.qubit2),png_black());
+                for (int q : {op.qubit,op.qubit2}) {
+                    const int y = row_cy(q);
+                    png_line(img,out_w,out_h,cx-6,y-6,cx+6,y+6,png_black(),2);
+                    png_line(img,out_w,out_h,cx-6,y+6,cx+6,y-6,png_black(),2);
+                }
+                break;
+            case qsim::GateKind::CRx:
+            case qsim::GateKind::CRy:
+            case qsim::GateKind::CRz: {
+                const int y = row_cy(op.qubit2);
+                png_line(img,out_w,out_h,cx,row_cy(op.qubit),cx,y,png_black(),2);
+                png_circle(img,out_w,out_h,cx,row_cy(op.qubit),5,png_black());
+                png_inset(img,out_w,out_h,cx-15,y-10,cx+15,y+10,png_white());
+                png_text(img,out_w,out_h,cx-11,y-7,qsim::gate_info(op.kind).symbol+1,png_black(),2);
+                break;
+            }
+            case qsim::GateKind::CCX:
+                png_ccx(img, out_w, out_h, cx, row_cy(op.qubit), row_cy(op.qubit2), row_cy(op.qubit3));
+                drawn.insert(op.id);
+                break;
+            default:
+                break;
+        }
+    }
+
     return img;
 }
 

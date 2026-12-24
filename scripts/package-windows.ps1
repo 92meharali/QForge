@@ -23,6 +23,8 @@ Write-Host "==> Assembling portable bundle..."
 if (Test-Path $Dist) { Remove-Item -Recurse -Force $Dist }
 New-Item -ItemType Directory -Path (Join-Path $Dist "presets") | Out-Null
 Copy-Item $Bin (Join-Path $Dist "quantum-lab.exe")
+Copy-Item (Join-Path $Build "ui\*.ttf") $Dist
+Copy-Item -Recurse (Join-Path $Root "packaging\licenses") $Dist
 Copy-Item -Recurse (Join-Path $Root "presets\*") (Join-Path $Dist "presets")
 Copy-Item (Join-Path $Root "packaging\run-quantum-lab.bat") (Join-Path $Dist "run.bat")
 Copy-Item (Join-Path $Root "packaging\README-portable-windows.txt") (Join-Path $Dist "README.txt")

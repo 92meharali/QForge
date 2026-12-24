@@ -119,7 +119,7 @@ TEST_CASE("OpenQASM file round-trip", "[qasm]") {
     std::remove(path.c_str());
 }
 
-TEST_CASE("OpenQASM ignores unsupported lines in import", "[qasm]") {
+TEST_CASE("OpenQASM imports barriers and measurement markers", "[qasm]") {
     const char* qasm = R"(
 OPENQASM 2.0;
 include "qelib1.inc";
@@ -137,7 +137,7 @@ measure q[0] -> c[0];
     CHECK(ops[1].kind == GateKind::X);
 }
 
-TEST_CASE("OpenQASM export reports unsupported gates", "[qasm]") {
+TEST_CASE("OpenQASM export reports invalid gate operands", "[qasm]") {
     Circuit circuit;
     circuit.num_qubits = 2;
     circuit.add_op({GateKind::H, 0, 0, -1, -1, 0, 0, 0, 1});
@@ -146,4 +146,18 @@ TEST_CASE("OpenQASM export reports unsupported gates", "[qasm]") {
     const auto qasm = circuit_to_qasm(circuit);
     CHECK(qasm.find("h q[0]") != std::string::npos);
     CHECK(qasm.find("ccx") == std::string::npos);
+}
+
+TEST_CASE("OpenQASM validates multi-gate statements and preserves measurement", "[qasm]") {
+    auto circuit = circuit_from_qasm("qreg q[3]; creg c[3]; u3(pi/4,-pi/2,0.25) q[1]; ccx q[0],q[1],q[2]; measure q[2] -> c[2];");
+    auto copy = circuit_from_qasm(circuit_to_qasm(circuit));
+    REQUIRE(copy.ops.size() == 3);
+    CHECK(copy.ops[0].param2 == circuit.ops[0].param2);
+    CHECK(copy.ops[0].param3 == 0.25);
+    CHECK(copy.ops[1].qubit3 == 2);
+    CHECK(copy.ops[2].kind == GateKind::Measure);
+    CHECK_THROWS(circuit_from_qasm("qreg q[2]; cx q[0],q[0];"));
+    CHECK_THROWS(circuit_from_qasm("qreg q[2]; rx(nan) q[0];"));
+    CHECK_THROWS(circuit_from_qasm("qreg q[2]; h q[9];"));
+    CHECK_THROWS(circuit_from_qasm("qreg q[2]; h q[0]; reset q[1];"));
 }

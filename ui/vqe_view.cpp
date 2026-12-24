@@ -11,10 +11,10 @@
 namespace {
 
 constexpr ImU32 kWhite = IM_COL32(255, 255, 255, 255);
-constexpr ImU32 kBorderLight = IM_COL32(255, 255, 255, 255);
-constexpr ImU32 kBorderDark = IM_COL32(80, 80, 80, 255);
-constexpr ImVec4 kRetroSelected{0.55f, 0.55f, 0.55f, 1.0f};
-constexpr ImVec4 kRetroPanel{0.66f, 0.66f, 0.66f, 1.0f};
+constexpr ImU32 kBorderLight = IM_COL32(48, 64, 77, 255);
+constexpr ImU32 kBorderDark = IM_COL32(48, 64, 77, 255);
+constexpr ImVec4 kRetroSelected{0.16f, 0.36f, 0.36f, 1.0f};
+constexpr ImVec4 kRetroPanel{0.09f, 0.12f, 0.16f, 1.0f};
 
 void draw_inset_rect(ImDrawList* dl, ImVec2 a, ImVec2 b, ImU32 fill = kWhite) {
     dl->AddRectFilled(a, b, fill);
@@ -26,10 +26,9 @@ void draw_inset_rect(ImDrawList* dl, ImVec2 a, ImVec2 b, ImU32 fill = kWhite) {
 
 bool begin_fieldset(const char* label) {
     ImGui::PushID(label);
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(4, 2));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(6, 4));
-    ImGui::TextUnformatted(label);
-    ImGui::Separator();
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6, 6));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10, 8));
+    ImGui::TextColored(ImVec4(.46f, .91f, .78f, 1), "%s", label);
     ImGui::PushStyleColor(ImGuiCol_ChildBg, kRetroPanel);
     ImGui::BeginChild("##fieldset", ImVec2(-1, 0),
                       ImGuiChildFlags_Border | ImGuiChildFlags_AutoResizeY |
@@ -279,10 +278,19 @@ void AppState::sync_vqe_hamiltonian() {
             h = qsim::Hamiltonian::heisenberg_xxz(vqe_num_qubits, vqe_ising_j, 1.0);
             break;
         case VQEHamiltonianPreset::Custom:
-            h = qsim::Hamiltonian::from_string(vqe_custom_h_buf.data(), vqe_num_qubits);
+            try {
+                h = qsim::Hamiltonian::from_string(vqe_custom_h_buf.data(), vqe_num_qubits);
+                vqe_input_error.clear();
+            } catch (const std::exception& ex) {
+                vqe_input_error = ex.what();
+                return;
+            }
             break;
     }
 
+    if ((vqe_ansatz_preset == VQEAnsatzPreset::TwoQubitMinimal && vqe_num_qubits != 2) ||
+        (vqe_ansatz_preset == VQEAnsatzPreset::ActiveCircuit && circuit.num_qubits != vqe_num_qubits))
+        vqe_ansatz_preset = VQEAnsatzPreset::HardwareEfficient;
     sync_vqe_ansatz();
     if (vqe_experiment) {
         vqe_experiment->set_hamiltonian(std::move(h));
@@ -317,6 +325,7 @@ void AppState::reset_vqe_session() {
     if (!vqe_experiment) return;
     vqe_experiment->set_shots(vqe_shot_mode ? vqe_shots : 0);
     vqe_session = vqe_experiment->create_session(vqe_opt_config);
+    vqe_reference = vqe_experiment->hamiltonian().ground_state_energy_exact();
     vqe_auto_running = false;
     vqe_landscape_dirty = true;
     update_vqe_landscape();
@@ -325,6 +334,10 @@ void AppState::reset_vqe_session() {
 void AppState::update_vqe_landscape() {
     if (!vqe_experiment || !vqe_session) return;
     const auto& params = vqe_session->current_params();
+    if (params.size()<2) {
+        vqe_landscape.clear();
+        return;
+    }
     vqe_landscape = vqe_experiment->compute_2d_landscape(vqe_landscape_px, vqe_landscape_py, 25,
                                                         0.0, 6.2831853, 0.0, 6.2831853, params);
     vqe_landscape_dirty = false;
@@ -334,9 +347,7 @@ void AppState::push_vqe_to_editor() {
     if (!vqe_experiment || !vqe_session) return;
     const auto& ansatz = vqe_experiment->ansatz();
     if (!ansatz) return;
-    circuit = ansatz->build_circuit(vqe_session->best_params());
-    simulator = qsim::Simulator(circuit.num_qubits);
-    sync_simulator();
+    replace_circuit(ansatz->build_circuit(vqe_session->best_params()), "Optimized VQE");
     current_tab = AppTab::CircuitEditor;
     status_message = "Loaded optimized VQE circuit into Circuit Editor.";
 }
@@ -348,8 +359,8 @@ void draw_vqe_studio(AppState& app, float content_w, bool wide) {
 
     // Top Telemetry Banner
     {
-        begin_fieldset("VQE Real-Time Optimization Telemetry");
-        const double exact_e0 = app.vqe_experiment->hamiltonian().ground_state_energy_exact();
+        begin_fieldset("VQE   /   Ground-state energy");
+        const double exact_e0 = app.vqe_reference;
         const double current_e = app.vqe_session->current_cost();
         const double best_e = app.vqe_session->best_cost();
         const double error = std::abs(best_e - exact_e0);
@@ -365,8 +376,8 @@ void draw_vqe_studio(AppState& app, float content_w, bool wide) {
         ImGui::NextColumn();
 
         ImGui::Text("Theoretical E0: %+.5f", exact_e0);
-        ImGui::PushStyleColor(ImGuiCol_Text, (error < 0.05) ? ImVec4(0, 0.6f, 0, 1) : ImVec4(0.8f, 0, 0, 1));
-        ImGui::Text("Discrepancy:    %.5f Ha", error);
+        ImGui::PushStyleColor(ImGuiCol_Text, (error < 0.05) ? ImVec4(.36f, .95f, .72f, 1) : ImVec4(1, .6f, .4f, 1));
+        ImGui::Text("Absolute error: %.5f", error);
         ImGui::PopStyleColor();
         ImGui::NextColumn();
 
@@ -380,8 +391,7 @@ void draw_vqe_studio(AppState& app, float content_w, bool wide) {
     const float col_w = wide ? (content_w - gap) * 0.5f : content_w;
 
     if (wide) {
-        ImGui::Columns(2, "##vqe_main_columns", false);
-        ImGui::SetColumnWidth(0, col_w);
+        ImGui::BeginChild("settings", {col_w,0},ImGuiChildFlags_AutoResizeY);
     }
 
     // Left Column: Configuration & Controls
@@ -397,9 +407,8 @@ void draw_vqe_studio(AppState& app, float content_w, bool wide) {
                 app.sync_vqe_hamiltonian();
             }
             if (sel) ImGui::PopStyleColor();
-            if (i == 1 || i == 3) ImGui::NewLine(); else ImGui::SameLine(0, 4);
+            if (i == 0 || i == 2) ImGui::SameLine(0, 4);
         }
-        ImGui::NewLine();
 
         if (app.vqe_h_preset == VQEHamiltonianPreset::H2_Molecule) {
             float d = static_cast<float>(app.vqe_h2_distance);
@@ -409,7 +418,7 @@ void draw_vqe_studio(AppState& app, float content_w, bool wide) {
             }
         } else if (app.vqe_h_preset == VQEHamiltonianPreset::TransverseIsing || app.vqe_h_preset == VQEHamiltonianPreset::HeisenbergXXZ) {
             int qn = app.vqe_num_qubits;
-            if (ImGui::SliderInt("Qubit Register Size", &qn, 2, 6)) {
+            if (ImGui::SliderInt("Qubit Register Size", &qn, 2, 6,"%d", ImGuiSliderFlags_AlwaysClamp)) {
                 app.vqe_num_qubits = qn;
                 app.sync_vqe_hamiltonian();
             }
@@ -423,35 +432,44 @@ void draw_vqe_studio(AppState& app, float content_w, bool wide) {
                 app.sync_vqe_hamiltonian();
             }
         }
+        if (app.vqe_h_preset == VQEHamiltonianPreset::Custom && !app.vqe_input_error.empty())
+            ImGui::TextWrapped("Keeping previous Hamiltonian. %s", app.vqe_input_error.c_str());
         ImGui::TextWrapped("Active: %s", app.vqe_experiment->hamiltonian().to_string().c_str());
         end_fieldset();
 
         begin_fieldset("2. Variational Quantum Circuit (Ansatz)");
-        const char* a_names[] = {"Minimal 2-Qubit Ry-CNOT", "Hardware-Efficient (HEA)", "Active Editor Circuit"};
+        const char* a_names[] = {"2-qubit Ry-CNOT", "Hardware efficient", "Active Editor Circuit"};
         int a_sel = static_cast<int>(app.vqe_ansatz_preset);
         for (int i = 0; i < 3; ++i) {
             bool sel = (a_sel == i);
             if (sel) ImGui::PushStyleColor(ImGuiCol_Button, kRetroSelected);
+            const bool disabled = (i == 0 && app.vqe_num_qubits != 2) ||
+                (i == 2 && (app.circuit.num_qubits != app.vqe_num_qubits ||
+                            qsim::CustomCircuitAnsatz(app.circuit).num_params() == 0));
+            ImGui::BeginDisabled(disabled);
             if (ImGui::Button(a_names[i])) {
                 app.vqe_ansatz_preset = static_cast<VQEAnsatzPreset>(i);
                 app.sync_vqe_ansatz();
                 app.reset_vqe_session();
             }
+            ImGui::EndDisabled();
+            if (disabled && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                ImGui::SetTooltip("Match the Hamiltonian size and include a parameterized gate.");
             if (sel) ImGui::PopStyleColor();
             ImGui::SameLine(0, 4);
         }
         ImGui::NewLine();
         if (app.vqe_ansatz_preset == VQEAnsatzPreset::HardwareEfficient) {
-            if (ImGui::SliderInt("HEA Layers (L)", &app.vqe_hea_layers, 1, 4)) {
+            if (ImGui::SliderInt("HEA Layers (L)", &app.vqe_hea_layers, 1, 4, "%d", ImGuiSliderFlags_AlwaysClamp)) {
                 app.sync_vqe_ansatz();
                 app.reset_vqe_session();
             }
         }
-        ImGui::Text("Parameters: %d  |  Qubits: %d", app.vqe_session->current_params().size(), app.vqe_num_qubits);
+        ImGui::Text("Parameters: %zu  |  Qubits: %d", app.vqe_session->current_params().size(), app.vqe_num_qubits);
         end_fieldset();
 
         begin_fieldset("3. Classical Optimizer & Execution");
-        const char* opt_names[] = {"Adam", "Gradient Descent", "COBYLA / Simplex", "SPSA"};
+        const char* opt_names[] = {"Adam", "Gradient Descent", "Nelder-Mead", "SPSA"};
         int opt_sel = static_cast<int>(app.vqe_opt_config.kind);
         for (int i = 0; i < 4; ++i) {
             bool sel = (opt_sel == i);
@@ -494,20 +512,22 @@ void draw_vqe_studio(AppState& app, float content_w, bool wide) {
             app.reset_vqe_session();
         }
         ImGui::SameLine(0, 4);
-        if (retro_button("Push to Circuit Editor")) {
+        if (retro_button("Open best circuit")) {
             app.push_vqe_to_editor();
         }
         end_fieldset();
     }
 
     if (wide) {
-        ImGui::NextColumn();
+        ImGui::EndChild();
+        ImGui::SameLine(0,gap);
+        ImGui::BeginChild("plots", {col_w,0},ImGuiChildFlags_AutoResizeY);
     }
 
     // Right Column: Plots, 2D Landscapes, and Iteration Table
     {
-        const float plot_w = wide ? (col_w - 12.0f) : (content_w - 12.0f);
-        const double exact_e0 = app.vqe_experiment->hamiltonian().ground_state_energy_exact();
+        const float plot_w = wide ? (col_w - 23.0f) : (content_w - 23.0f);
+        const double exact_e0 = app.vqe_reference;
 
         draw_convergence_plot(app.vqe_session->history(), exact_e0, plot_w, 180.0f,
                               "VQE Energy Convergence Curve <H(theta)>");
@@ -519,7 +539,7 @@ void draw_vqe_studio(AppState& app, float content_w, bool wide) {
                                   app.vqe_landscape_px, app.vqe_landscape_py,
                                   0.0, 6.2831853, 0.0, 6.2831853,
                                   "theta1 (rad)", "theta2 (rad)",
-                                  "2D Energy Landscape E(theta1, theta2) & Optimizer Path");
+                                  "Energy landscape and optimizer path");
         }
 
         // Iteration Table
@@ -552,6 +572,6 @@ void draw_vqe_studio(AppState& app, float content_w, bool wide) {
     }
 
     if (wide) {
-        ImGui::Columns(1);
+        ImGui::EndChild();
     }
 }

@@ -7,11 +7,11 @@
 namespace qsim {
 
 StateVector::StateVector(int num_qubits)
-    : num_qubits_(num_qubits),
-      amplitudes_(static_cast<std::size_t>(1) << num_qubits, Complex(0.0, 0.0)) {
+    : num_qubits_(num_qubits) {
     if (num_qubits < 1 || num_qubits > 20) {
         throw std::invalid_argument("num_qubits must be between 1 and 20");
     }
+    amplitudes_.resize(std::size_t{1} << num_qubits);
     reset();
 }
 

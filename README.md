@@ -1,17 +1,16 @@
 # QForge — Quantum Simulation & Optimization Workbench
 
-A **C++20 state-vector quantum simulator and variational optimization framework** implementing VQE, QAOA, parameter-shift gradients, classical optimization, numerical validation, and reproducible performance benchmarking.
+Build a quantum circuit, step through its gates, and see what changes in the state vector. QForge runs locally in C++20 with a 2–12 qubit editor and separate VQE and QAOA studios.
 
-QForge provides interactive 2–12 qubit circuit simulation, benchmark-oriented state-vector execution up to 14 qubits, and a modular quantum-classical optimization pipeline built from the simulation layer upward.
+![QForge circuit editor with a three-qubit example, phase dials and the Bloch sphere](docs/main.png)
 
----
+**Try a phase experiment.** With the default all-zero input and auto-run enabled, open **Bell pair** and click **Pin state**. Select **Z** and click the empty cell in column 03 on q0. Both outcomes still have probability 50%, but fidelity falls to zero. The sign of the second amplitude tells you why. Undo restores fidelity to one.
 
-## Demo
+**Try an angle sweep.** Open **Interference** and select **Angle sweep**. The second Hadamard converts a relative phase into a probability. Click the curve near zero or π to apply that angle. Switch back to **State vector** and sample the result.
 
-> **Visual Tour**
-> Circuit editor step-through · VQE ground-state energy convergence · QAOA MaxCut graph partition animation.
+![Rotation sweep with the current setting marked in purple](docs/sweep.png)
 
----
+[Build and run](#build) · [Editor guide](#usage) · [Examples](#presets-20-included) · [Product roadmap](docs/ROADMAP.md)
 
 ## Highlights
 
@@ -20,12 +19,12 @@ QForge provides interactive 2–12 qubit circuit simulation, benchmark-oriented 
 - **VQE implementation** for $\text{H}_2$, Pauli Hamiltonians, Ising, and XXZ models
 - **QAOA MaxCut implementation** with configurable circuit depth ($p$ layers) and approximation-ratio tracking
 - **Analytical parameter-shift gradients** for variational optimization
-- **Classical optimizers:** Adam, Momentum GD, COBYLA / Nelder-Mead Simplex, and SPSA
-- **40 Catch2 test cases / 110 assertions** covering simulation and numerical correctness
+- **Classical optimizers:** Adam, Momentum GD, Nelder–Mead, and SPSA
+- **51 Catch2 test cases** covering simulation and numerical correctness
 - **Numerical cross-validation** against exact linear-algebra references
 - **State-vector and gate-throughput benchmarks** across 2–14 qubits
 - **OpenQASM 2.0 / JSON circuit serialization**
-- **Cross-platform CMake build** with Linux and Windows packaging
+- **Cross-platform CMake build** with macOS, Linux and Windows packaging
 
 ---
 
@@ -77,7 +76,7 @@ Pauli Hamiltonian Expectation ⟨ψ(θ)| H |ψ(θ)⟩
         ↓
 Analytical Parameter-Shift Gradient ∇_θ ⟨H⟩
         ↓
-Classical Optimizer (Adam / Momentum GD / COBYLA / SPSA)
+Classical Optimizer (Adam / Momentum GD / Nelder–Mead / SPSA)
         ↓
 Update Parameters θ ← θ - α·g
         ↓
@@ -91,16 +90,18 @@ quantum-core/        Pure C++20 quantum engine (no UI dependencies)
   pauli.hpp/cpp      Pauli operators, Hamiltonian algebra, exact ground state solver
   ansatz.hpp/cpp     Parameterized circuits (2-qubit minimal, HEA, custom, QAOA)
   qaoa.hpp/cpp       MaxCut graph engine, cost Hamiltonians, cut evaluator
-  optimizer.hpp/cpp  Parameter-shift gradients, Adam, Momentum GD, COBYLA, SPSA
+  optimizer.hpp/cpp  Parameter-shift gradients, Adam, Momentum GD, Nelder-Mead, SPSA
   vqe.hpp/cpp        VQE & QAOA experiment orchestrator, 2D landscape evaluator
+  analysis.hpp/cpp   Fidelity, entanglement, angle sweeps and CSV output
   simulator.hpp/cpp  State vector simulator, step debugger, shot sampling
   circuit.hpp/cpp    Circuit data model, gate ordering, depth/count utilities
   state_vector.hpp/cpp  Complex amplitude array, norm, probability accessors
 ui/                  Dear ImGui + GLFW desktop application
-  app.cpp            Main application loop & mode coordinator
+  app.cpp            Main application loop, files and editor actions
+  workbench.cpp      Circuit grid, playback and state inspection
   vqe_view.cpp       VQE Studio UI, convergence charts, 2D landscape heatmap
   qaoa_view.cpp      QAOA MaxCut Studio UI, graph partition visualizer
-tests/               Catch2 test suite (40 test cases, 110 assertions)
+tests/               Catch2 test suite
   test_gates.cpp     Gate correctness, simulator, JSON, QASM, Bloch vector
   test_vqe_qaoa.cpp  VQE/QAOA/Pauli/Gradient verification
   test_qasm.cpp      OpenQASM import/export round-trip tests
@@ -132,14 +133,14 @@ The engine is fully decoupled from Dear ImGui. This means the core is independen
 * Optimal solution ranking and approximation ratio $\alpha = \langle C \rangle / C_{\text{max}}$ tracking.
 
 ### 4. Analytical Parameter-Shift Gradients
-Analytical parameter-shift evaluation for supported rotation parameters:
+Single rotations with a Pauli generator use the following shift rule. QAOA shifts one physical rotation at a time and sums derivatives with the appropriate edge weights and mixer factors. Controlled rotations in custom VQE circuits use an additional pair of shifts at ±π.
 $$\frac{\partial \langle H \rangle}{\partial \theta_k} = \frac{\langle H \rangle_{\theta_k + \pi/2} - \langle H \rangle_{\theta_k - \pi/2}}{2}$$
 
 ### 5. Classical Optimization
 Multiple optimization algorithms implemented in pure C++:
 * **Adam** (Adaptive Moment Estimation)
 * **Momentum Gradient Descent**
-* **COBYLA** / **Nelder-Mead** Simplex (derivative-free)
+* **Nelder-Mead** Simplex (derivative-free)
 * **SPSA** (Simultaneous Perturbation Stochastic Approximation)
 
 ### 6. Validation & Benchmarking
@@ -167,7 +168,7 @@ Representative validation includes:
 
 ## Tests
 
-The test suite contains **40 Catch2 test cases and 110 assertions**, covering:
+The test suite contains **51 Catch2 test cases**, covering:
 
 - Gate and state-vector correctness
 - State normalization stability
@@ -181,7 +182,7 @@ The test suite contains **40 Catch2 test cases and 110 assertions**, covering:
 
 ```bash
 cmake --build build --target qsim_tests
-cd build && ctest --output-on-failure
+ctest --test-dir build --output-on-failure
 # Or directly:
 ./build/tests/qsim_tests
 ```
@@ -190,22 +191,13 @@ cd build && ctest --output-on-failure
 
 ## Benchmark Highlights
 
-*Measured on 12th Gen Intel® Core™ i3-1215U (3.70 GHz), 16 GB RAM, MinGW GCC 13.1, Release build.*
+Run `./build/tests/qsim_benchmarks` on your machine. Timings depend on the machine and compiler. The benchmark now counts completed optimizer iterations, including early stops.
 
-| Workload | Result |
-|---|---:|
-| State-vector benchmark | 2–14 qubits ($16,384$ dim, $964.2\,\mu\text{s}$) |
-| Gate throughput (CNOT 2q) | $9.017\text{ Mops/s}$ |
-| VQE — $\text{H}_2$ step rate | $1,185\text{ iter/s}$ |
-| VQE — $\text{H}_2$ final energy | **$-1.91536\text{ Ha}$** |
-| $\text{H}_2$ exact reference | $-1.91537\text{ Ha}$ |
-| Absolute error | **$\sim 1 \times 10^{-5}\text{ Ha}$** |
-| QAOA — 4-cycle step rate | $116,171\text{ iter/s}$ |
-| Test suite | 40 test cases / 110 assertions |
+With the fixed starts in `tests/test_vqe_qaoa.cpp`, the four-cycle MaxCut example achieved approximation ratios of 0.750000 at one layer and 0.999992 at two layers. These numbers are specific to this graph and initialization.
 
----
+## Historical benchmark results
 
-## Detailed Benchmark Results
+The following allocation and throughput measurements come from the original release on an Intel Core i3-1215U with 16 GB RAM, MinGW GCC 13.1, Release build. They predate the current editor and optimizer changes.
 
 ### 1. State-Vector Memory & Allocation Time
 
@@ -232,17 +224,6 @@ cd build && ctest --output-on-failure
 | 8 | CNOT (2q) | 50,000 | 353.33 ms | 0.142 Mops/s |
 | 10 | CNOT (2q) | 5,000 | 103.66 ms | 0.048 Mops/s |
 | 12 | CNOT (2q) | 500 | 33.87 ms | 0.015 Mops/s |
-
-### 3. Variational Optimization Pipeline Performance
-
-| Algorithm / Target | Parameters | Iterations | Total Time (ms) | Step Rate (iter/s) | Final Converged Energy / Value |
-|:------------------|:----------:|:----------:|:---------------:|:------------------:|:------------------------------:|
-| VQE ($X \otimes X + Z \otimes Z$, 2q) | 4 | 100 | 57.60 ms | 1,736 iter/s | **-1.99749** *(exact $E_0 = -2.0$)* |
-| VQE ($\text{H}_2$ Molecule, STO-3G) | 4 | 100 | 84.34 ms | 1,185 iter/s | **-1.91536 Ha** *(exact $E_0 = -1.91537$)* |
-| QAOA MaxCut (4-Cycle Graph, $p=1$) | 2 | 100 | 0.86 ms | 116,171 iter/s | **-3.00000** *(optimal cut $= 4$)* |
-| QAOA MaxCut (6-Node Regular, $p=2$) | 4 | 60 | 964.24 ms | 62.23 iter/s | **-5.87537** *(near-optimal partition)* |
-
-*The $\text{H}_2$ VQE result differs from the exact reference by approximately $0.00001\text{ Ha}$ on the reported benchmark configuration.*
 
 ---
 
@@ -280,7 +261,7 @@ cd build && ctest --output-on-failure
 
 ## Requirements
 
-- Linux (tested on Kali/Debian) or Windows 10/11
+- macOS with Apple command-line tools, Linux or Windows 10/11
 - CMake ≥ 3.20
 - C++20 compiler (g++ 11+, Clang 13+, or MSVC 2022)
 
@@ -289,47 +270,41 @@ Dependencies are **vendored in `third_party/`** (Dear ImGui, GLFW 3.4, Catch2 3.
 System packages needed for OpenGL/GLFW windowing on Debian/Linux:
 
 ```bash
-sudo apt install build-essential cmake git libgl1-mesa-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxext-dev
+sudo apt install build-essential cmake git libgl1-mesa-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxext-dev libwayland-dev libxkbcommon-dev wayland-protocols zenity
 ```
 
 ---
 
 ## Build
 
+From the repository root, run the following commands.
+
 ```bash
-cd /path/to/quantum-circuit-lab
-cmake -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build -j$(nproc)
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release --parallel
+ctest --test-dir build -C Release --output-on-failure
 ```
+
+For engine-only development, add `-DQSIM_BUILD_UI=OFF` when configuring CMake.
 
 ## Run
 
-```bash
-./build/ui/quantum-lab
-# Optional: custom presets directory
-./build/ui/quantum-lab /path/to/presets
-```
+- macOS — `open build/ui/QForge.app`. Run `./scripts/package-macos.sh` to test and create an ad-hoc signed app and ZIP in `dist/` for local use. The script builds for the host architecture and does not notarize the result.
+- Linux — `./build/ui/quantum-lab`. Install Zenity for native file dialogs.
+- Windows — launch `quantum-lab.exe` in `build/ui` or the active configuration folder.
 
-When run from a portable bundle, presets are loaded automatically from the `presets/` folder next to the binary.
-
----
+The executable accepts an optional path to a preset directory. The default examples and fonts are bundled with the app.
 
 ## Usage
 
-1. Select qubit count (2–12) in **Controls**
-2. Click a gate in the palette, then click a circuit cell to place it
-3. **CNOT / CZ / SWAP:** click control wire, then target wire
-4. **CCX (Toffoli):** click control1, control2, then target
-5. **Eraser:** select Eraser, click a gate cell
-6. **Run All** or **Step >>** / **<< Step** to debug gate-by-gate
-7. Load presets from the Controls panel
-8. **File → Export JSON** saves the circuit
-
-### Panels
-
-- **Measurement Probabilities** — basis state bars (optional >0.1% filter)
-- **State Vector** — complex amplitudes
-- **Qubit View** — P(|0⟩)/P(|1⟩) and Bloch ball projection
+- **Build.** Start from the editable Entangled trio example or click **+ New**. Pick a gate and click its cell. For controlled gates, click the control wires and then the target in the same column. Escape cancels pending placement.
+- **Edit.** Click a placed rotation or U gate to edit its angles in radians. Right-click to delete. Use Undo and Redo, or Cmd/Ctrl+Z and Cmd/Ctrl+Shift+Z. Shrinking the register removes gates on discarded wires and can be undone.
+- **Inspect.** Reset returns to the input state. Back and Step move one operation at a time. Clicking a column jumps past every gate in it. Run finishes the circuit or starts a fresh run at the end. Click a wire label to inspect its qubit and drag the Bloch sphere to rotate the view.
+- **Compare.** Pin a state before making changes. Fidelity is the squared magnitude of the inner product. Purple markers show the pinned probabilities. A change in register size clears the reference. Entanglement is the entropy in bits of the inspected qubit versus the rest of the pure register.
+- **Sample.** Choose 1–100,000 shots. The seed repeats a batch for the same displayed state and build. Gold markers show sampled frequencies. With collapse enabled, M picks one trajectory. Sampling that state does not replay intermediate measurements for each shot, and the sample seed does not control earlier collapses.
+- **Sweep.** Select a gate and readout wire. The chart evaluates the whole circuit at 65 settings from −2π to 2π. Only the first angle changes. Disable measurement collapse for circuits containing M. Click a point to apply it, or use **Copy CSV** for the sweep data. The state table has its own CSV export including all basis states and any sampled counts.
+- **Save.** Use **File → Export JSON** to keep the circuit layout or **Save as Preset** to add a reusable example. Export before opening a different circuit, starting a new one or quitting. The app does not autosave the working circuit. Initial preparation, pinned states and samples are separate from circuit files.
+- **Optimize.** Run either optimization studio and use **Open best circuit** to inspect its result. Use all-zero preparation to reproduce the optimizer’s input. A VQE editor circuit must have a parameterized gate and match the Hamiltonian register size.
 
 ### Conventions
 
@@ -342,19 +317,21 @@ When run from a portable bundle, presets are loaded automatically from the `pres
 
 ---
 
-## Presets (18 included)
+## Presets (20 included)
 
 ### Circuit Algorithms
 
 | File | Description |
 |------|-------------|
+| `entangled_trio.json` | Three-qubit phase and entanglement example |
+| `interference.json` | Phase sweep with a correlated readout |
 | `bell_phi_plus.json` | Bell \|Φ+⟩ state |
 | `superposition.json` | H on q0 — single-qubit superposition |
 | `phase_kick.json` | H–CZ–H phase kickback demo |
 | `swap_test.json` | X + SWAP |
 | `entangle_y.json` | Bell state + Y on q1 |
 | `ghz_3.json` | 3-qubit GHZ state |
-| `teleportation.json` | Quantum teleportation layout |
+| `teleportation.json` | Coherent teleportation with controlled corrections |
 | `superdense_coding.json` | Superdense coding protocol |
 | `qft_3.json` | 3-qubit Quantum Fourier Transform |
 | `grover_2.json` | 2-qubit Grover's search |
@@ -366,7 +343,7 @@ When run from a portable bundle, presets are loaded automatically from the `pres
 | File | Description |
 |------|-------------|
 | `vqe_xx_zz.json` | VQE on X⊗X + Z⊗Z Hamiltonian |
-| `vqe_h2_molecule.json` | VQE ground state of H₂ molecule (STO-3G) |
+| `vqe_h2_molecule.json` | Starting circuit for the H₂ VQE model |
 | `vqe_ising_model.json` | VQE on Transverse-Field Ising model |
 | `vqc_demo.json` | Generic parameterized variational circuit |
 
@@ -401,7 +378,9 @@ Parametric gates use `"param1"` (angle in radians); `U` also accepts `"param2"` 
 
 ## OpenQASM 2.0 Support
 
-Imports and exports OpenQASM 2.0 circuit definitions (`OPENQASM 2.0;`, `include "qelib1.inc";`, `qreg`, `h`, `cx`, `cz`, `swap`, `rx`, `ry`, `rz`).
+QForge supports a subset of OpenQASM 2.0 with one register `q`, optional matching classical register `c`, and the `qelib1.inc` include. It reads and writes the editor gate set including `u3`, `ccx`, controlled rotations and individual `measure q[i] -> c[i]` markers. The importer accepts decimal angles and common constants such as `pi/2` and `-pi/4`. It reports unsupported instructions with their line number.
+
+Export serializes gates in execution order. Import assigns each instruction a column and treats barriers as visual markers. External QASM tools vary in their support for gate aliases such as `crx` and `cry`. The tests cover QForge round trips for all bundled examples. Use JSON to preserve parallel columns.
 
 ---
 
@@ -409,7 +388,7 @@ Imports and exports OpenQASM 2.0 circuit definitions (`OPENQASM 2.0;`, `include 
 
 ### Linux x86_64
 
-Build a self-contained tarball (~750 KB):
+Build the portable tarball.
 
 ```bash
 ./scripts/package-linux.sh 0.1.0
@@ -448,7 +427,7 @@ Output: `dist/QuantumCircuitLab-0.1.0-win64.zip`
 | Testing | Catch2 v3.5.2 + CTest |
 | Build | CMake 3.20+ |
 | Validation | Pure Python / analytical exact references |
-| Packaging | Linux tarball + Windows ZIP |
+| Packaging | macOS app and ZIP, Linux tarball, Windows ZIP |
 
 Dear ImGui + GLFW were selected to keep the desktop application lightweight and self-contained while maintaining a clear separation from the C++ simulation core.
 

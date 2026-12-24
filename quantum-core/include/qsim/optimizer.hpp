@@ -56,7 +56,8 @@ public:
     OptimizerSession(CostFunction cost_fn, std::vector<double> initial_params,
                      OptimizerConfig config = {});
 
-    void set_cost_function(CostFunction fn) { cost_fn_ = std::move(fn); }
+    void set_cost_function(CostFunction fn) { cost_fn_ = std::move(fn); gradient_fn_ = {}; }
+    void set_shift_gradient(GradientFunction fn) { gradient_fn_ = std::move(fn); }
     void set_config(const OptimizerConfig& cfg) { config_ = cfg; }
     const OptimizerConfig& config() const { return config_; }
     OptimizerConfig& config() { return config_; }
@@ -88,6 +89,7 @@ private:
     StepRecord step_simplex();
 
     CostFunction cost_fn_;
+    GradientFunction gradient_fn_;
     OptimizerConfig config_;
     std::vector<double> params_;
     std::vector<double> best_params_;

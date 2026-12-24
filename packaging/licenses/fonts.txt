@@ -1,0 +1,9 @@
+Roboto-Medium.ttf
+Copyright 2011 Google Inc. All Rights Reserved.
+Licensed under the Apache License, Version 2.0. See Apache-2.0.txt.
+
+Cousine-Regular.ttf
+Digitized data copyright (c) 2010 Google Corporation.
+Licensed under the SIL Open Font License, Version 1.1. See Cousine-OFL.txt.
+
+Both font files are distributed unchanged from third_party/imgui-1.90.4/misc/fonts.

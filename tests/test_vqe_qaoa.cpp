@@ -194,3 +194,38 @@ TEST_CASE("QAOA MaxCut on 4-Cycle Graph", "[qaoa]") {
     std::cout << "[Test QAOA Cycle4 p=2] Approximation ratio: " << approx_ratio2 << "\n";
     CHECK(approx_ratio2 >= 0.70);
 }
+
+TEST_CASE("One QAOA gradient step respects shared angles and edge weights", "[gradient]") {
+    MaxCutGraph graph(3);
+    graph.add_edge(0, 1, .75);
+    graph.add_edge(1, 2, 1.2);
+    graph.add_edge(2, 0, .5);
+    QAOAExperiment experiment(graph, 2);
+    const std::vector<double> params{.45, .17, .67, -.21};
+    auto expected = finite_diff_gradient([&](const auto& p) {return experiment.evaluate_cost(p);}, params);
+    OptimizerConfig cfg;
+    cfg.kind = OptimizerKind::GradientDescent;
+    auto session = experiment.create_session(cfg, params);
+    auto step = session->step();
+    for (std::size_t i=0; i<params.size(); ++i)
+        CHECK(std::abs((params[i]-step.params[i])/cfg.learning_rate - expected[i]) < 1e-7);
+}
+
+TEST_CASE("Controlled rotations in a VQE circuit include half-frequency terms", "[gradient]") {
+    Circuit c;
+    c.add_op({GateKind::H,0,0});
+    c.add_op({GateKind::CRy,1,0,1,-1,1.1,0,0,1});
+    auto h = Hamiltonian::from_string("1.0 * X0",2);
+    VQEExperiment experiment(h,std::make_shared<CustomCircuitAnsatz>(c));
+    OptimizerConfig cfg;
+    cfg.kind = OptimizerKind::GradientDescent;
+    auto step = experiment.create_session(cfg)->step();
+    CHECK(std::abs((1.1-step.params[0])/cfg.learning_rate + .5*std::sin(.55)) < 1e-7);
+}
+
+TEST_CASE("Invalid Hamiltonian input is rejected before evaluation", "[pauli]") {
+    CHECK_THROWS(Hamiltonian::from_string("Z2", 2));
+    CHECK_THROWS(Hamiltonian::from_string("nan * X1", 2));
+    CHECK_THROWS(Hamiltonian::from_string("X0*Z0", 2));
+    CHECK_THROWS(Hamiltonian::from_string("Ybad", 2));
+}

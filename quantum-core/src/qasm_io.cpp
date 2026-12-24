@@ -58,7 +58,7 @@ double parse_angle_token(std::string token) {
 
     std::size_t idx = 0;
     const double v = std::stod(token, &idx);
-    if (idx != token.size()) {
+    if (!std::isfinite(v) || idx != token.size()) {
         throw std::invalid_argument("invalid angle: " + token);
     }
     return v;
@@ -77,7 +77,10 @@ int parse_qubit_index(const std::string& token) {
     if (t.size() < 4 || t[0] != 'q' || t[1] != '[' || t.back() != ']') {
         throw std::invalid_argument("expected q[i], got: " + token);
     }
-    return std::stoi(t.substr(2, t.size() - 3));
+    const auto digits = t.substr(2, t.size() - 3);
+    if (digits.find_first_not_of("0123456789") != std::string::npos)
+        throw std::invalid_argument("Invalid qubit index");
+    return std::stoi(digits);
 }
 
 std::vector<std::string> split_args(const std::string& args) {
@@ -98,130 +101,110 @@ std::vector<std::string> split_args(const std::string& args) {
             current.push_back(c);
         }
     }
-    if (!current.empty()) parts.push_back(trim(current));
+    if (!args.empty()) parts.push_back(trim(current));
     return parts;
 }
 
-bool is_supported_qasm_gate(GateKind kind) {
-    switch (kind) {
-        case GateKind::H:
-        case GateKind::X:
-        case GateKind::Y:
-        case GateKind::Z:
-        case GateKind::CNOT:
-        case GateKind::CZ:
-        case GateKind::SWAP:
-        case GateKind::Rx:
-        case GateKind::Ry:
-        case GateKind::Rz:
-            return true;
-        default:
-            return false;
-    }
+struct Instruction {
+    GateKind kind;
+    const char* name;
+};
+
+constexpr Instruction instructions[] = {{GateKind::I, "id"},
+                                        {GateKind::H, "h"},
+                                        {GateKind::X, "x"},
+                                        {GateKind::Y, "y"},
+                                        {GateKind::Z, "z"},
+                                        {GateKind::S, "s"},
+                                        {GateKind::Sdg, "sdg"},
+                                        {GateKind::T, "t"},
+                                        {GateKind::Tdg, "tdg"},
+                                        {GateKind::Rx, "rx"},
+                                        {GateKind::Ry, "ry"},
+                                        {GateKind::Rz, "rz"},
+                                        {GateKind::U, "u3"},
+                                        {GateKind::CNOT, "cx"},
+                                        {GateKind::CZ, "cz"},
+                                        {GateKind::SWAP, "swap"},
+                                        {GateKind::CCX, "ccx"},
+                                        {GateKind::CRx, "crx"},
+                                        {GateKind::CRy, "cry"},
+                                        {GateKind::CRz, "crz"},
+                                        {GateKind::Barrier, "barrier"},
+                                        {GateKind::Measure, "measure"}};
+
+bool valid_wires(const CircuitOp& op, int n) {
+    auto valid = [n](int q) { return 0 <= q && q < n; };
+    const int arity = gate_info(op.kind).num_qubits;
+    return valid(op.qubit) && (arity < 2 || (valid(op.qubit2) && op.qubit2 != op.qubit)) &&
+           (arity < 3 || (valid(op.qubit3) && op.qubit3 != op.qubit2 && op.qubit3 != op.qubit));
 }
 
 void emit_qasm_gate(std::ostringstream& out, const CircuitOp& op) {
-    switch (op.kind) {
-        case GateKind::H:
-            out << "h q[" << op.qubit << "];\n";
-            break;
-        case GateKind::X:
-            out << "x q[" << op.qubit << "];\n";
-            break;
-        case GateKind::Y:
-            out << "y q[" << op.qubit << "];\n";
-            break;
-        case GateKind::Z:
-            out << "z q[" << op.qubit << "];\n";
-            break;
-        case GateKind::CNOT:
-            out << "cx q[" << op.qubit << "],q[" << op.qubit2 << "];\n";
-            break;
-        case GateKind::CZ:
-            out << "cz q[" << op.qubit << "],q[" << op.qubit2 << "];\n";
-            break;
-        case GateKind::SWAP:
-            out << "swap q[" << op.qubit << "],q[" << op.qubit2 << "];\n";
-            break;
-        case GateKind::Rx:
-            out << "rx(" << op.param1 << ") q[" << op.qubit << "];\n";
-            break;
-        case GateKind::Ry:
-            out << "ry(" << op.param1 << ") q[" << op.qubit << "];\n";
-            break;
-        case GateKind::Rz:
-            out << "rz(" << op.param1 << ") q[" << op.qubit << "];\n";
-            break;
-        default:
-            break;
+    const auto& info = gate_info(op.kind);
+    for (auto [kind, name] : instructions)
+        if (kind == op.kind) out << name;
+    if (info.is_parametric) {
+        out << '(' << op.param1;
+        if (op.kind == GateKind::U) out << ',' << op.param2 << ',' << op.param3;
+        out << ')';
     }
+    out << " q[" << op.qubit << ']';
+    if (info.num_qubits >= 2) out << ",q[" << op.qubit2 << ']';
+    if (info.num_qubits >= 3) out << ",q[" << op.qubit3 << ']';
+    if (op.kind == GateKind::Measure) out << " -> c[" << op.qubit << ']';
+    out << ";\n";
 }
 
-CircuitOp parse_gate_line(const std::string& line, int column, int& next_id) {
-    const std::string stmt = strip_comment(line);
-    if (stmt.empty()) throw std::invalid_argument("empty statement");
-
-    const std::size_t paren = stmt.find('(');
-    const std::size_t space = stmt.find(' ');
-    const bool has_angle = paren != std::string::npos && (space == std::string::npos || paren < space);
-
-    if (has_angle) {
-        const std::size_t close = stmt.find(')', paren);
-        if (close == std::string::npos) throw std::invalid_argument("unclosed angle paren");
-        const std::string name = to_lower(trim(stmt.substr(0, paren)));
-        const double angle = parse_angle_expr(stmt.substr(paren + 1, close - paren - 1));
-        const std::string qpart = trim(stmt.substr(close + 1));
-        std::string qtok = qpart;
-        if (!qtok.empty() && qtok.back() == ';') qtok.pop_back();
-        const int q = parse_qubit_index(qtok);
-
-        GateKind kind = GateKind::I;
-        if (name == "rx") kind = GateKind::Rx;
-        else if (name == "ry") kind = GateKind::Ry;
-        else if (name == "rz") kind = GateKind::Rz;
-        else throw std::invalid_argument("unsupported parametric gate: " + name);
-
-        return {kind, column, q, -1, -1, angle, 0.0, 0.0, next_id++};
-    }
-
-    const std::size_t semi = stmt.find(';');
-    const std::string body = semi == std::string::npos ? stmt : stmt.substr(0, semi);
-    const std::size_t sp = body.find(' ');
-    if (sp == std::string::npos) throw std::invalid_argument("invalid gate line: " + line);
-
-    const std::string name = to_lower(trim(body.substr(0, sp)));
-    const auto args = split_args(body.substr(sp + 1));
-
-    if (name == "h" || name == "x" || name == "y" || name == "z") {
-        if (args.size() != 1) throw std::invalid_argument("single-qubit gate expects one qubit");
-        GateKind kind = GateKind::I;
-        if (name == "h") kind = GateKind::H;
-        else if (name == "x") kind = GateKind::X;
-        else if (name == "y") kind = GateKind::Y;
-        else if (name == "z") kind = GateKind::Z;
-        return {kind, column, parse_qubit_index(args[0]), -1, -1, 0.0, 0.0, 0.0, next_id++};
-    }
-
-    if (name == "cx" || name == "cnot" || name == "cz" || name == "swap") {
-        if (args.size() != 2) throw std::invalid_argument("two-qubit gate expects two qubits");
-        GateKind kind = GateKind::CNOT;
-        if (name == "cz") kind = GateKind::CZ;
-        else if (name == "swap") kind = GateKind::SWAP;
-        return {kind, column, parse_qubit_index(args[0]), parse_qubit_index(args[1]), -1,
-                0.0, 0.0, 0.0, next_id++};
-    }
-
-    throw std::invalid_argument("unsupported or unknown QASM gate: " + name);
-}
-
-int count_unsupported_qasm_gates_impl(const Circuit& circuit) {
-    int count = 0;
-    for (const auto& op : circuit.ops) {
-        if (op.kind != GateKind::Barrier && !is_supported_qasm_gate(op.kind)) {
-            ++count;
+CircuitOp parse_gate(const std::string& stmt, int column, int n) {
+    const auto split = stmt.find_first_of(" (\t\n");
+    if (split == std::string::npos) throw std::invalid_argument("Missing operands");
+    auto name = to_lower(stmt.substr(0, split));
+    if (name == "cnot") name = "cx";
+    if (name == "u") name = "u3";
+    const auto it = std::find_if(std::begin(instructions), std::end(instructions),
+                                 [&](auto cmd) { return cmd.name == name; });
+    if (it == std::end(instructions)) throw std::invalid_argument("Unknown gate " + name);
+    CircuitOp op{it->kind, column};
+    op.id = column + 1;
+    const auto& info = gate_info(op.kind);
+    std::string rest = trim(stmt.substr(split));
+    if (info.is_parametric) {
+        const auto end = rest.find(')');
+        if (rest.empty() || rest.front() != '(' || end == std::string::npos)
+            throw std::invalid_argument("Expected gate parameters");
+        auto params = split_args(rest.substr(1, end - 1));
+        if (params.size() != (op.kind == GateKind::U ? 3u : 1u))
+            throw std::invalid_argument("Wrong number of angles");
+        op.param1 = parse_angle_expr(params[0]);
+        if (op.kind == GateKind::U) {
+            op.param2 = parse_angle_expr(params[1]);
+            op.param3 = parse_angle_expr(params[2]);
         }
+        rest = trim(rest.substr(end + 1));
     }
-    return count;
+    if (op.kind == GateKind::Measure) {
+        auto arrow = rest.find("->");
+        if (arrow == std::string::npos) throw std::invalid_argument("Expected measure q[i] -> c[i]");
+        const int q = parse_qubit_index(rest.substr(0, arrow));
+        if (trim(rest.substr(arrow + 2)) != "c[" + std::to_string(q) + "]")
+            throw std::invalid_argument("Only matching classical bit indices are supported");
+        rest = rest.substr(0, arrow);
+    }
+    if (op.kind == GateKind::Barrier && rest == "q") rest = "q[0]";
+    const auto args = split_args(rest);
+    if (op.kind == GateKind::Barrier) {
+        for (const auto& arg : args)
+            if (parse_qubit_index(arg) >= n) throw std::invalid_argument("Invalid barrier wire");
+    } else if (args.size() != static_cast<std::size_t>(info.num_qubits)) {
+        throw std::invalid_argument("Wrong number of wires for " + name);
+    }
+    if (args.empty()) throw std::invalid_argument("Missing wire");
+    op.qubit = parse_qubit_index(args[0]);
+    if (info.num_qubits >= 2) op.qubit2 = parse_qubit_index(args[1]);
+    if (info.num_qubits == 3) op.qubit3 = parse_qubit_index(args[2]);
+    if (!valid_wires(op, n)) throw std::invalid_argument("Invalid wires for " + name);
+    return op;
 }
 
 }  // namespace
@@ -229,50 +212,59 @@ int count_unsupported_qasm_gates_impl(const Circuit& circuit) {
 std::string circuit_to_qasm(const Circuit& circuit) {
     std::ostringstream out;
     out << std::setprecision(std::numeric_limits<double>::max_digits10);
-    out << "OPENQASM 2.0;\n";
-    out << "include \"qelib1.inc\";\n";
-    out << "qreg q[" << circuit.num_qubits << "];\n";
-
-    for (const auto& op : circuit.ordered_gates()) {
-        if (!is_supported_qasm_gate(op.kind)) continue;
-        emit_qasm_gate(out, op);
+    out << "OPENQASM 2.0;\ninclude \"qelib1.inc\";\nqreg q[" << circuit.num_qubits << "];\n";
+    auto ops = circuit.ops;
+    std::stable_sort(ops.begin(), ops.end(), [](const auto& a, const auto& b) {
+        return a.column == b.column ? a.id < b.id : a.column < b.column;
+    });
+    if (std::any_of(ops.begin(), ops.end(), [](const auto& op) { return op.kind == GateKind::Measure; }))
+        out << "creg c[" << circuit.num_qubits << "];\n";
+    for (const auto& op : ops) {
+        if (valid_wires(op, circuit.num_qubits)) emit_qasm_gate(out, op);
     }
     return out.str();
 }
 
 Circuit circuit_from_qasm(const std::string& qasm) {
     Circuit circuit;
-    circuit.num_qubits = 1;
-    int column = 0;
-    int next_id = 1;
-
+    circuit.num_qubits = 0;
+    int classical = 0;
     std::istringstream in(qasm);
-    std::string line;
-    while (std::getline(in, line)) {
-        const std::string stmt = strip_comment(line);
-        if (stmt.empty()) continue;
-
-        const std::string lower = to_lower(stmt);
-        if (lower.rfind("openqasm", 0) == 0 || lower.rfind("include", 0) == 0 ||
-            lower.rfind("creg", 0) == 0 || lower.rfind("measure", 0) == 0 ||
-            lower.rfind("barrier", 0) == 0) {
-            continue;
-        }
-
-        if (lower.rfind("qreg", 0) == 0) {
-            const std::size_t lb = stmt.find('[');
-            const std::size_t rb = stmt.find(']');
-            if (lb == std::string::npos || rb == std::string::npos) {
-                throw std::invalid_argument("invalid qreg line");
+    std::string line, buffer;
+    int line_number = 0;
+    try {
+        while (std::getline(in, line)) {
+            ++line_number;
+            buffer += " " + strip_comment(line);
+            std::size_t end;
+            while ((end = buffer.find(';')) != std::string::npos) {
+                auto stmt = trim(buffer.substr(0, end));
+                buffer.erase(0, end + 1);
+                if (stmt.empty() || to_lower(stmt) == "openqasm 2.0" || stmt == "include \"qelib1.inc\"")
+                    continue;
+                if (stmt.starts_with("qreg ") || stmt.starts_with("creg ")) {
+                    const bool quantum = stmt[0] == 'q';
+                    int& count = quantum ? circuit.num_qubits : classical;
+                    auto reg = trim(stmt.substr(5));
+                    if (count || reg.empty() || reg.front() != (quantum ? 'q' : 'c'))
+                        throw std::invalid_argument("Use a single register q and optional register c");
+                    reg[0] = 'q';
+                    count = parse_qubit_index(reg);
+                    if (count < 1 || count > 20) throw std::invalid_argument("Invalid register size");
+                    continue;
+                }
+                if (!circuit.num_qubits) throw std::invalid_argument("Declare qreg before gates");
+                auto op = parse_gate(stmt, static_cast<int>(circuit.ops.size()), circuit.num_qubits);
+                if (op.kind == GateKind::Measure && op.qubit >= classical)
+                    throw std::invalid_argument("Missing classical bit");
+                circuit.add_op(op);
             }
-            circuit.num_qubits = std::stoi(stmt.substr(lb + 1, rb - lb - 1));
-            continue;
         }
-
-        circuit.add_op(parse_gate_line(stmt, column, next_id));
-        ++column;
+        if (!trim(buffer).empty()) throw std::invalid_argument("Missing semicolon");
+        if (!circuit.num_qubits) throw std::invalid_argument("Missing qreg");
+    } catch (const std::exception& e) {
+        throw std::invalid_argument("Line " + std::to_string(line_number) + " - " + e.what());
     }
-
     return circuit;
 }
 
@@ -291,7 +283,8 @@ void save_qasm_file(const std::string& path, const Circuit& circuit) {
 }
 
 int count_unsupported_qasm_gates(const Circuit& circuit) {
-    return count_unsupported_qasm_gates_impl(circuit);
+    return std::count_if(circuit.ops.begin(), circuit.ops.end(),
+                         [&](const auto& op) { return !valid_wires(op, circuit.num_qubits); });
 }
 
 }  // namespace qsim

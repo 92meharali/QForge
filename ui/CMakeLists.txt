@@ -4,6 +4,7 @@ set(IMGUI_DIR ${CMAKE_SOURCE_DIR}/third_party/imgui-1.90.4)
 
 add_executable(quantum-lab
     app.cpp
+    workbench.cpp
     util.cpp
     vqe_view.cpp
     qaoa_view.cpp
@@ -33,8 +34,28 @@ endif()
 
 target_compile_definitions(quantum-lab PRIVATE IMGUI_DISABLE_OBSOLETE_FUNCTIONS)
 
+set(resource_dir "$<TARGET_FILE_DIR:quantum-lab>")
+if(APPLE)
+    target_sources(quantum-lab PRIVATE mac_dialog.mm)
+    target_link_libraries(quantum-lab PRIVATE "-framework Cocoa")
+    target_compile_definitions(quantum-lab PRIVATE GL_SILENCE_DEPRECATION)
+    set_target_properties(quantum-lab PROPERTIES
+        MACOSX_BUNDLE TRUE OUTPUT_NAME QForge
+        MACOSX_BUNDLE_GUI_IDENTIFIER "dev.meharali.qforge"
+        MACOSX_BUNDLE_BUNDLE_NAME QForge
+        MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
+        MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}")
+    set(resource_dir "$<TARGET_BUNDLE_CONTENT_DIR:quantum-lab>/Resources")
+endif()
+
+file(GLOB examples CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/presets/*.json")
+set_property(TARGET quantum-lab APPEND PROPERTY LINK_DEPENDS "${examples}")
 add_custom_command(TARGET quantum-lab POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
-        ${CMAKE_SOURCE_DIR}/presets
-        $<TARGET_FILE_DIR:quantum-lab>/presets
+        ${CMAKE_SOURCE_DIR}/presets "${resource_dir}/presets"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        ${CMAKE_SOURCE_DIR}/packaging/licenses "${resource_dir}/licenses"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        ${IMGUI_DIR}/misc/fonts/Roboto-Medium.ttf
+        ${IMGUI_DIR}/misc/fonts/Cousine-Regular.ttf "${resource_dir}"
 )

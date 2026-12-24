@@ -12,10 +12,10 @@ namespace {
 
 constexpr ImU32 kWhite = IM_COL32(255, 255, 255, 255);
 constexpr ImU32 kBlack = IM_COL32(0, 0, 0, 255);
-constexpr ImU32 kBorderLight = IM_COL32(255, 255, 255, 255);
-constexpr ImU32 kBorderDark = IM_COL32(80, 80, 80, 255);
-constexpr ImVec4 kRetroSelected{0.55f, 0.55f, 0.55f, 1.0f};
-constexpr ImVec4 kRetroPanel{0.66f, 0.66f, 0.66f, 1.0f};
+constexpr ImU32 kBorderLight = IM_COL32(48, 64, 77, 255);
+constexpr ImU32 kBorderDark = IM_COL32(48, 64, 77, 255);
+constexpr ImVec4 kRetroSelected{0.16f, 0.36f, 0.36f, 1.0f};
+constexpr ImVec4 kRetroPanel{0.09f, 0.12f, 0.16f, 1.0f};
 
 void draw_inset_rect(ImDrawList* dl, ImVec2 a, ImVec2 b, ImU32 fill = kWhite) {
     dl->AddRectFilled(a, b, fill);
@@ -27,10 +27,9 @@ void draw_inset_rect(ImDrawList* dl, ImVec2 a, ImVec2 b, ImU32 fill = kWhite) {
 
 bool begin_fieldset(const char* label) {
     ImGui::PushID(label);
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(4, 2));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(6, 4));
-    ImGui::TextUnformatted(label);
-    ImGui::Separator();
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6, 6));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10, 8));
+    ImGui::TextColored(ImVec4(.46f, .91f, .78f, 1), "%s", label);
     ImGui::PushStyleColor(ImGuiCol_ChildBg, kRetroPanel);
     ImGui::BeginChild("##fieldset", ImVec2(-1, 0),
                       ImGuiChildFlags_Border | ImGuiChildFlags_AutoResizeY |
@@ -345,9 +344,7 @@ void AppState::update_qaoa_landscape() {
 
 void AppState::push_qaoa_to_editor() {
     if (!qaoa_experiment || !qaoa_session) return;
-    circuit = qaoa_experiment->build_current_circuit(qaoa_session->best_params());
-    simulator = qsim::Simulator(circuit.num_qubits);
-    sync_simulator();
+    replace_circuit(qaoa_experiment->build_current_circuit(qaoa_session->best_params()), "Optimized QAOA");
     current_tab = AppTab::CircuitEditor;
     status_message = "Loaded QAOA MaxCut circuit into Circuit Editor.";
 }
@@ -359,7 +356,7 @@ void draw_qaoa_studio(AppState& app, float content_w, bool wide) {
 
     // Top Telemetry Banner
     {
-        begin_fieldset("QAOA MaxCut Optimization Telemetry");
+        begin_fieldset("QAOA   /   MaxCut");
         const double max_cut = app.qaoa_graph.max_cut_exact();
         const double exp_cut = -app.qaoa_session->current_cost();
         const double approx_ratio = (max_cut > 0) ? std::clamp(exp_cut / max_cut, 0.0, 1.0) : 1.0;
@@ -374,8 +371,8 @@ void draw_qaoa_studio(AppState& app, float content_w, bool wide) {
         ImGui::Text("Max Possible Cut: %.0f", max_cut);
         ImGui::NextColumn();
 
-        ImGui::PushStyleColor(ImGuiCol_Text, (approx_ratio >= 0.85) ? ImVec4(0, 0.6f, 0, 1) : ImVec4(0.8f, 0.4f, 0, 1));
-        ImGui::Text("Approximation Ratio α: %.1f%%", approx_ratio * 100.0);
+        ImGui::PushStyleColor(ImGuiCol_Text, (approx_ratio >= 0.85) ? ImVec4(.36f, .95f, .72f, 1) : ImVec4(0.8f, 0.4f, 0, 1));
+        ImGui::Text("Approximation ratio: %.1f%%", approx_ratio * 100.0);
         ImGui::PopStyleColor();
         ImGui::Text("QAOA Layers (p): %d", app.qaoa_layers);
         ImGui::NextColumn();
@@ -390,8 +387,7 @@ void draw_qaoa_studio(AppState& app, float content_w, bool wide) {
     const float col_w = wide ? (content_w - gap) * 0.5f : content_w;
 
     if (wide) {
-        ImGui::Columns(2, "##qaoa_main_columns", false);
-        ImGui::SetColumnWidth(0, col_w);
+        ImGui::BeginChild("settings", {col_w,0},ImGuiChildFlags_AutoResizeY);
     }
 
     // Left Column: Graph Configuration, Visualizer, and Execution
@@ -413,14 +409,14 @@ void draw_qaoa_studio(AppState& app, float content_w, bool wide) {
 
         if (app.qaoa_graph_preset == QAOAGraphPreset::Custom) {
             int n = app.qaoa_graph.num_nodes();
-            if (ImGui::SliderInt("Vertices", &n, 2, 8)) {
+            if (ImGui::SliderInt("Vertices", &n, 2, 8, "%d", ImGuiSliderFlags_AlwaysClamp)) {
                 app.qaoa_graph.set_num_nodes(n);
                 app.sync_qaoa_graph();
             }
-            ImGui::SetNextItemWidth(60.0f);
+            ImGui::SetNextItemWidth(110.0f);
             ImGui::InputInt("u", &app.qaoa_new_edge_u);
             ImGui::SameLine();
-            ImGui::SetNextItemWidth(60.0f);
+            ImGui::SetNextItemWidth(110.0f);
             ImGui::InputInt("v", &app.qaoa_new_edge_v);
             ImGui::SameLine();
             if (retro_button("Add Edge")) {
@@ -438,16 +434,16 @@ void draw_qaoa_studio(AppState& app, float content_w, bool wide) {
         const auto solutions = app.qaoa_experiment->rank_solutions(app.qaoa_session->best_params(), 1);
         int best_bit = solutions.empty() ? 0 : solutions[0].bitstring;
 
-        draw_qaoa_graph_canvas(app.qaoa_graph, best_bit, col_w - 12.0f, 180.0f);
+        draw_qaoa_graph_canvas(app.qaoa_graph, best_bit, col_w - 23.0f, 180.0f);
         end_fieldset();
 
         begin_fieldset("2. QAOA Circuit & Optimizer");
-        if (ImGui::SliderInt("Circuit Depth (Layers p)", &app.qaoa_layers, 1, 4)) {
+        if (ImGui::SliderInt("Circuit Depth (Layers p)", &app.qaoa_layers, 1, 4, "%d", ImGuiSliderFlags_AlwaysClamp)) {
             app.qaoa_experiment->set_layers(app.qaoa_layers);
             app.reset_qaoa_session();
         }
 
-        const char* opt_names[] = {"Adam", "Gradient Descent", "COBYLA / Simplex", "SPSA"};
+        const char* opt_names[] = {"Adam", "Gradient Descent", "Nelder-Mead", "SPSA"};
         int opt_sel = static_cast<int>(app.qaoa_opt_config.kind);
         for (int i = 0; i < 4; ++i) {
             bool sel = (opt_sel == i);
@@ -483,19 +479,21 @@ void draw_qaoa_studio(AppState& app, float content_w, bool wide) {
             app.reset_qaoa_session();
         }
         ImGui::SameLine(0, 4);
-        if (retro_button("Push to Circuit Editor")) {
+        if (retro_button("Open best circuit")) {
             app.push_qaoa_to_editor();
         }
         end_fieldset();
     }
 
     if (wide) {
-        ImGui::NextColumn();
+        ImGui::EndChild();
+        ImGui::SameLine(0,gap);
+        ImGui::BeginChild("plots", {col_w,0},ImGuiChildFlags_AutoResizeY);
     }
 
     // Right Column: Convergence Plot, 2D Landscape, and Solution Ranking
     {
-        const float plot_w = wide ? (col_w - 12.0f) : (content_w - 12.0f);
+        const float plot_w = wide ? (col_w - 23.0f) : (content_w - 23.0f);
         const double max_cut = app.qaoa_graph.max_cut_exact();
 
         draw_qaoa_convergence_plot(app.qaoa_session->history(), max_cut, plot_w, 180.0f,
@@ -504,10 +502,10 @@ void draw_qaoa_studio(AppState& app, float content_w, bool wide) {
         // 2D Landscape Heatmap
         draw_qaoa_landscape_heatmap(app.qaoa_landscape, plot_w, 180.0f,
                                    app.qaoa_session->history(),
-                                   "QAOA Energy Landscape C(gamma, beta) & Trajectory");
+                                   "Cut landscape and optimizer path");
 
         // Sampled Solution Ranking Table
-        begin_fieldset("Sampled Solutions (Optimal Partition Ranking)");
+        begin_fieldset("Most probable partitions");
         const auto solutions = app.qaoa_experiment->rank_solutions(app.qaoa_session->best_params(), 6);
 
         ImGui::BeginChild("##qaoa_sol_scroll", ImVec2(-1, 140.0f), true);
@@ -528,7 +526,7 @@ void draw_qaoa_studio(AppState& app, float content_w, bool wide) {
                 ImGui::Text("%.0f", s.cut_value);
                 ImGui::TableSetColumnIndex(3);
                 if (s.is_optimal) {
-                    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0, 0.7f, 0, 1));
+                    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.35f, 0.95f, 0.74f, 1));
                     ImGui::Text("OPTIMAL MAXCUT");
                     ImGui::PopStyleColor();
                 } else {
@@ -542,6 +540,6 @@ void draw_qaoa_studio(AppState& app, float content_w, bool wide) {
     }
 
     if (wide) {
-        ImGui::Columns(1);
+        ImGui::EndChild();
     }
 }

@@ -89,7 +89,7 @@ const GateInfo& gate_info(GateKind kind) {
         {GateKind::I, "I", "Identity", "No operation; leaves the qubit unchanged.", 1, false},
         {GateKind::H, "H", "Hadamard", "Creates equal superposition: |0> -> (|0>+|1>)/sqrt(2).", 1, false},
         {GateKind::X, "X", "Pauli-X", "Bit flip, quantum NOT gate.", 1, false},
-        {GateKind::Y, "Y", "Pauli-Y", "Bit and phase flip: i|0><1| - i|1><0|.", 1, false},
+        {GateKind::Y, "Y", "Pauli-Y", "Bit and phase flip: i|1><0| - i|0><1|.", 1, false},
         {GateKind::Z, "Z", "Pauli-Z", "Phase flip on |1>.", 1, false},
         {GateKind::S, "S", "Phase S", "Quarter-turn phase: |1> -> i|1>.", 1, false},
         {GateKind::T, "T", "Phase T", "Pi/8 phase gate (T gate).", 1, false},

@@ -82,6 +82,13 @@ public:
 
     Circuit build_circuit(const std::vector<double>& params) const override;
 
+    struct Binding {
+        std::size_t operation;
+        std::size_t parameter;
+        double scale;
+    };
+    Circuit build_with_bindings(const std::vector<double>& params, std::vector<Binding>& bindings) const;
+
 private:
     MaxCutGraph graph_;
     int layers_ = 1;

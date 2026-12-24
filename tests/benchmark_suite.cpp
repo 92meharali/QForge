@@ -121,11 +121,11 @@ void benchmark_vqe_qaoa_optimization() {
         session->run(100);
         auto t1 = std::chrono::high_resolution_clock::now();
         double ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
-        double rate = (100.0 / ms) * 1000.0;
+        double rate = (session->current_iteration() / ms) * 1000.0;
 
         std::cout << std::left << std::setw(22) << "VQE (XX+ZZ, 2q)"
                   << std::setw(12) << 4
-                  << std::setw(14) << 100
+                  << std::setw(14) << session->current_iteration()
                   << std::fixed << std::setprecision(2) << std::setw(16) << ms
                   << std::setw(18) << rate
                   << std::fixed << std::setprecision(5) << std::setw(16) << session->best_cost()
@@ -146,11 +146,11 @@ void benchmark_vqe_qaoa_optimization() {
         session->run(100);
         auto t1 = std::chrono::high_resolution_clock::now();
         double ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
-        double rate = (100.0 / ms) * 1000.0;
+        double rate = (session->current_iteration() / ms) * 1000.0;
 
         std::cout << std::left << std::setw(22) << "VQE (H2 Molecule)"
                   << std::setw(12) << 4
-                  << std::setw(14) << 100
+                  << std::setw(14) << session->current_iteration()
                   << std::fixed << std::setprecision(2) << std::setw(16) << ms
                   << std::setw(18) << rate
                   << std::fixed << std::setprecision(5) << std::setw(16) << session->best_cost()
@@ -171,11 +171,11 @@ void benchmark_vqe_qaoa_optimization() {
         session->run(100);
         auto t1 = std::chrono::high_resolution_clock::now();
         double ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
-        double rate = (100.0 / ms) * 1000.0;
+        double rate = (session->current_iteration() / ms) * 1000.0;
 
         std::cout << std::left << std::setw(22) << "QAOA MaxCut (4-Cycle)"
                   << std::setw(12) << 2
-                  << std::setw(14) << 100
+                  << std::setw(14) << session->current_iteration()
                   << std::fixed << std::setprecision(2) << std::setw(16) << ms
                   << std::setw(18) << rate
                   << std::fixed << std::setprecision(5) << std::setw(16) << session->best_cost()
@@ -196,11 +196,11 @@ void benchmark_vqe_qaoa_optimization() {
         session->run(60);
         auto t1 = std::chrono::high_resolution_clock::now();
         double ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
-        double rate = (60.0 / ms) * 1000.0;
+        double rate = (session->current_iteration() / ms) * 1000.0;
 
         std::cout << std::left << std::setw(22) << "QAOA (6-Node Reg, p=2)"
                   << std::setw(12) << 4
-                  << std::setw(14) << 60
+                  << std::setw(14) << session->current_iteration()
                   << std::fixed << std::setprecision(2) << std::setw(16) << ms
                   << std::setw(18) << rate
                   << std::fixed << std::setprecision(5) << std::setw(16) << session->best_cost()

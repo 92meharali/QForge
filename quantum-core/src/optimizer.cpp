@@ -11,7 +11,7 @@ const char* optimizer_name(OptimizerKind kind) {
     switch (kind) {
         case OptimizerKind::Adam: return "Adam";
         case OptimizerKind::GradientDescent: return "Gradient Descent (Momentum)";
-        case OptimizerKind::COBYLA: return "COBYLA / Simplex";
+        case OptimizerKind::COBYLA: return "Nelder-Mead";
         case OptimizerKind::SPSA: return "SPSA (Stochastic)";
     }
     return "Adam";
@@ -115,7 +115,7 @@ StepRecord OptimizerSession::step() {
     // Gradient-based step
     std::vector<double> grad;
     if (config_.use_parameter_shift) {
-        grad = parameter_shift_gradient(cost_fn_, params_);
+        grad = gradient_fn_ ? gradient_fn_(params_) : parameter_shift_gradient(cost_fn_, params_);
     } else {
         grad = finite_diff_gradient(cost_fn_, params_);
     }

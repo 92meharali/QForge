@@ -6,6 +6,7 @@ add_library(quantum-core
     src/gates.cpp
     src/circuit.cpp
     src/simulator.cpp
+    src/analysis.cpp
     src/json_io.cpp
     src/qasm_io.cpp
     src/pauli.cpp
