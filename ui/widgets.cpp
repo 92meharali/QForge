@@ -192,9 +192,9 @@ bool wizard(const char* name, const char* detail, bool enabled, bool on, ImVec2 
     float dx = 0, dy = 0;
     if (enabled && ui::IsMousePosValid()) {
         const ImVec2 mouse = ui::GetIO().MousePos;
-        const float x = mouse.x - mid.x, y = mouse.y - mid.y, far = std::max(60.f, std::hypot(x, y));
-        dx = 3 * x / far;
-        dy = 2 * y / far;
+        const float x = mouse.x - mid.x, y = mouse.y - mid.y, reach = std::max(60.f, std::hypot(x, y));
+        dx = 3 * x / reach;
+        dy = 2 * y / reach;
     }
     dx = ease(EaseGuide + 2, dx, dx, .05f);
     dy = ease(EaseGuide + 3, dy, dy, .05f);
@@ -549,10 +549,10 @@ void bloch(ImDrawList* dl, ImVec2 center, float r, const qsim::QubitView& view, 
             float a[3], b[3];
             point(j, a);
             point(j + 1, b);
-            const bool near = front(a[0], a[1], a[2]);
+            const bool in_front = front(a[0], a[1], a[2]);
             // The equator doubles as the phase legend.
-            const ImU32 c = ring == 2 ? fade(phase((j + .5f) * tau / steps), near ? 255 : 105) : gray(near ? 70 : 34);
-            dl->AddLine(project(a[0], a[1], a[2]), project(b[0], b[1], b[2]), c, ring == 2 && near ? 2.f : 1.f);
+            const ImU32 c = ring == 2 ? fade(phase((j + .5f) * tau / steps), in_front ? 255 : 105) : gray(in_front ? 70 : 34);
+            dl->AddLine(project(a[0], a[1], a[2]), project(b[0], b[1], b[2]), c, ring == 2 && in_front ? 2.f : 1.f);
         }
     }
     dl->AddLine(project(-1, 0, 0), project(1, 0, 0), gray(52));

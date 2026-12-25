@@ -22,6 +22,9 @@
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include <windows.h>
 #include <commdlg.h>
 #include <shellapi.h>
@@ -218,10 +221,10 @@ void draw_logo(ImDrawList* dl, ImVec2 center, float width, ImU32 color) {
         return std::acos((1 + 4 * ring_offset * ring_offset - distance * distance) / (4 * ring_offset));
     };
     constexpr float clear = ring_stroke / 2 + ring_gap, pi = 3.14159265f;
-    const float near = crossing(1 - clear), far = crossing(1 + clear);
+    const float near_gap = crossing(1 - clear), far_gap = crossing(1 + clear);
     for (int side : {-1, 1}) {
         const float turn = side < 0 ? 0 : pi;
-        dl->PathArcTo({center.x + side * ring_offset * unit, center.y}, unit, turn - near, turn + 2 * pi - far, 48);
+        dl->PathArcTo({center.x + side * ring_offset * unit, center.y}, unit, turn - near_gap, turn + 2 * pi - far_gap, 48);
         dl->PathStroke(color, 0, ring_stroke * unit);
     }
 }
