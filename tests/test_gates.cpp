@@ -208,6 +208,41 @@ TEST_CASE("A gate after a measurement uses the measured answer", "[simulator]") 
     CHECK(std::abs(sim.state().probability(0) - 0.5) < 1e-9);
 }
 
+TEST_CASE("Nine reused measurements stay mixed instead of one certain answer", "[simulator]") {
+    Circuit circuit;
+    circuit.num_qubits = 9;
+    int id = 1;
+    for (int q = 0; q < 9; ++q) circuit.add_op({GateKind::H, 0, q, -1, -1, 0, 0, 0, id++});
+    for (int q = 0; q < 9; ++q) circuit.add_op({GateKind::Measure, 1, q, -1, -1, 0, 0, 0, id++});
+    for (int q = 0; q < 9; ++q) circuit.add_op({GateKind::X, 2, q, -1, -1, 0, 0, 0, id++});
+    Simulator sim(9);
+    sim.load_circuit(circuit);
+    sim.run_all();
+    CHECK(sim.mixed());
+    CHECK_FALSE(sim.approximate());
+    for (int q = 0; q < 9; ++q) CHECK(std::abs(sim.qubit_view(q).prob_one - 0.5) < 1e-9);
+}
+
+TEST_CASE("Too many measurement paths are sampled instead of shown as one answer", "[simulator]") {
+    Circuit circuit;
+    circuit.num_qubits = 1;
+    int id = 1;
+    int column = 0;
+    circuit.add_op({GateKind::H, column++, 0, -1, -1, 0, 0, 0, id++});
+    for (int i = 0; i < 13; ++i) {
+        circuit.add_op({GateKind::Measure, column++, 0, -1, -1, 0, 0, 0, id++});
+        circuit.add_op({GateKind::H, column++, 0, -1, -1, 0, 0, 0, id++});
+    }
+    Simulator sim(1);
+    sim.set_noise_seed(7);
+    sim.load_circuit(circuit);
+    sim.run_all();
+    CHECK(sim.approximate());
+    CHECK(sim.mixed());
+    CHECK(std::abs(sim.state().probability(0) - 0.5) < 0.08);
+    CHECK(std::abs(sim.state().probability(1) - 0.5) < 0.08);
+}
+
 TEST_CASE("Gate error changes a circuit that noise can spoil", "[simulator]") {
     Circuit circuit;
     circuit.num_qubits = 1;

@@ -5,7 +5,7 @@ dist/
 compile_commands.json
 circuit_export.json
 circuit.qasm
-circuit.png
+/circuit.png
 imgui.ini
 .cursor/
 *.tar.gz

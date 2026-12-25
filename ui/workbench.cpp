@@ -423,6 +423,8 @@ void copy_csv(GLFWwindow* window, AppState& a, const std::string& csv) {
 void distribution(AppState& a, GLFWwindow* window) {
     const auto& state = a.simulator.state();
     const bool sampled = !a.shot_histogram.empty();
+    if (a.simulator.approximate())
+        caption("Too many measurement paths to keep exactly. Later measurements are sampled.");
     const bool amplitudes = a.settings.show_amplitudes && ui::GetContentRegionAvail().x >= 505;
     std::vector<int> counts(state.size());
     for (auto [i, count] : a.shot_histogram) counts[i] = count;
@@ -618,8 +620,11 @@ void pin_state(AppState& a) {
     const auto& state = a.simulator.state();
     const char* label = a.reference ? "Unpin" : "Pin state";
     char fidelity[32] = "";
-    if (a.reference && !a.simulator.mixed())
+    const bool comparable = a.reference && !a.simulator.mixed() && !a.reference_mixed;
+    if (comparable)
         std::snprintf(fidelity, sizeof(fidelity), "Fidelity %.4f", qsim::fidelity(state, *a.reference));
+    else if (a.reference)
+        std::snprintf(fidelity, sizeof(fidelity), "Mixed");
     align_right(button_width(label) + (a.reference ? ui::CalcTextSize(fidelity).x + 12 : 0));
     if (a.reference) {
         ui::AlignTextToFramePadding();
@@ -627,12 +632,17 @@ void pin_state(AppState& a) {
         ui::SameLine(0, 12);
     }
     if (ui::Button(label)) {
-        if (a.reference)
+        if (a.reference) {
             a.reference.reset();
-        else
+            a.reference_mixed = false;
+        } else {
             a.reference = state;
+            a.reference_mixed = a.simulator.mixed();
+        }
     }
-    tip(a.reference ? "Fidelity is 1 when both states match" : "Keep this state to compare with later ones");
+    tip(!a.reference ? "Keep this state to compare with later ones"
+                     : comparable ? "Fidelity is 1 when both states match"
+                                  : "A mixed state has no phases, so fidelity is not shown. The rings mark the pinned chances.");
 }
 
 void sweep_panel(AppState& a, GLFWwindow* window) {

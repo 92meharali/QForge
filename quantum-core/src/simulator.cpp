@@ -41,6 +41,15 @@ int Simulator::trajectories() const {
     return 2;
 }
 
+std::size_t Simulator::branch_limit() const {
+    const std::size_t bytes = std::max<std::size_t>(1, state_.size() * sizeof(Complex));
+    const std::size_t room = std::size_t{1} << 28;  // 256 MB of live branches
+    std::size_t limit = room / bytes;
+    if (limit < 2) limit = 2;
+    if (limit > 4096) limit = 4096;
+    return limit;
+}
+
 void Simulator::apply_initial_state() {
     state_.reset();
     switch (initial_preset_) {
@@ -81,8 +90,10 @@ void Simulator::reset() {
     step_ = 0;
     mixed_ = false;
     branched_ = uses_branches();
+    approximate_ = false;
     branches_.clear();
     branch_checkpoints_.clear();
+    sampled_checkpoints_.clear();
     checkpoint_bytes_ = 0;
     if (branched_) {
         const int count = trajectories();
@@ -96,6 +107,7 @@ void Simulator::reset() {
     checkpoints_.clear();
     checkpoints_.push_back(state_);
     if (branched_) branch_checkpoints_.push_back(branches_);
+    sampled_checkpoints_.push_back(0);
 }
 
 void Simulator::resync_from_circuit_() {
@@ -147,8 +159,14 @@ void Simulator::apply_step(int index) {
         else branch.bits &= ~(1 << qubit);
     };
 
+    std::size_t projected = branches_.size();
+    for (const auto& op : ops) {
+        if (op.kind == GateKind::Measure && !op.if_mask) projected *= 2;
+    }
+    if (!collapse_on_measure_ && noise_ <= 0 && projected > branch_limit()) approximate_ = true;
+
     std::vector<Branch> next;
-    next.reserve(branches_.size() * 2);
+    next.reserve(std::min(projected, branch_limit()));
     for (std::size_t t = 0; t < branches_.size(); ++t) {
         std::vector<Branch> live{branches_[t]};
         std::mt19937 noise_rng(noise_seed_ + 0x9e3779b9u * static_cast<std::uint32_t>(index + 1) +
@@ -158,7 +176,8 @@ void Simulator::apply_step(int index) {
             for (auto& branch : live) {
                 if (op.kind == GateKind::Measure && !op.if_mask) {
                     const double p0 = branch.state.prob_qubit_zero(op.qubit);
-                    const bool split = !collapse_on_measure_ && noise_ <= 0;
+                    // Splitting every answer is exact, until the live states no longer fit.
+                    const bool split = !collapse_on_measure_ && noise_ <= 0 && !approximate_;
                     if (split) {
                         if (p0 > 1e-15) {
                             Branch zero = branch;
@@ -175,7 +194,8 @@ void Simulator::apply_step(int index) {
                             after.push_back(std::move(one));
                         }
                     } else {
-                        const int outcome = std::uniform_real_distribution<double>(0.0, 1.0)(collapse_on_measure_ ? rng_ : noise_rng) < p0 ? 0 : 1;
+                        std::mt19937& pick = collapse_on_measure_ ? rng_ : noise_rng;
+                        const int outcome = std::uniform_real_distribution<double>(0.0, 1.0)(pick) < p0 ? 0 : 1;
                         project(branch.state, op.qubit, outcome);
                         record(branch, op.qubit, outcome);
                         after.push_back(std::move(branch));
@@ -203,13 +223,6 @@ void Simulator::apply_step(int index) {
         }
         for (auto& branch : live) next.push_back(std::move(branch));
     }
-    // Too many answers to keep apart. One random run is shown instead.
-    if (next.size() > 256) {
-        Branch pick = next.front();
-        pick.weight = 1;
-        next.assign(1, std::move(pick));
-        mixed_ = false;
-    }
     branches_ = std::move(next);
     show_branches();
 }
@@ -224,6 +237,8 @@ void Simulator::save_checkpoint(int step) {
         while (static_cast<int>(branch_checkpoints_.size()) <= step) branch_checkpoints_.push_back(branches_);
         branch_checkpoints_[static_cast<std::size_t>(step)] = branches_;
     }
+    while (static_cast<int>(sampled_checkpoints_.size()) <= step) sampled_checkpoints_.push_back(0);
+    sampled_checkpoints_[static_cast<std::size_t>(step)] = approximate_ ? 1 : 0;
     checkpoint_bytes_ += cost;
 }
 
@@ -233,9 +248,12 @@ void Simulator::restore_checkpoint(int step) {
         state_ = checkpoints_[static_cast<std::size_t>(step)];
         if (branched_) {
             branches_ = branch_checkpoints_[static_cast<std::size_t>(step)];
+            approximate_ = step < static_cast<int>(sampled_checkpoints_.size()) &&
+                           sampled_checkpoints_[static_cast<std::size_t>(step)];
             show_branches();
         } else {
             mixed_ = false;
+            approximate_ = false;
         }
         return;
     }

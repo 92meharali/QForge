@@ -89,6 +89,7 @@ struct AppState {
     int sweep_qubit = 0;
     std::vector<qsim::SweepPoint> sweep;
     std::optional<qsim::StateVector> reference;
+    bool reference_mixed = false;
     std::string circuit_name = "Untitled";
     double phi = 0, lambda = 0;
     bool show_gate_help = false;

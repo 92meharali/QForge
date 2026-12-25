@@ -60,7 +60,7 @@ The table lists each possible result. The first digit is q0. The bar is the chan
 
 ### Measurement
 
-By default a measurement shows the chances and does not pick one answer. If a later gate uses that qubit again, QForge follows every possible answer. The table then hides the phases, because there is no single state.
+By default a measurement shows the chances and does not pick one answer. If a later gate uses that qubit again, QForge follows every possible answer. The table then hides the phases, because there is no single state. If there are too many answers to keep exactly, later measurements are sampled and the table says so.
 
 ![H, Measure, H ends at 50% and 50%](docs/screens/reuse.png)
 

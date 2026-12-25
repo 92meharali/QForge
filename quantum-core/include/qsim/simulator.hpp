@@ -48,6 +48,8 @@ public:
 
     /// The shown chances are an average, so phases and amplitudes are not one state.
     bool mixed() const { return mixed_; }
+    /// Too many measurement paths to keep exactly, so later measurements were sampled.
+    bool approximate() const { return approximate_; }
     QubitView qubit_view(int qubit) const;
 
     /// The circuit as it was last loaded or committed
@@ -100,6 +102,7 @@ private:
     void show_branches();
     bool uses_branches() const;
     int trajectories() const;
+    std::size_t branch_limit() const;
     void spoil(Branch& branch, const CircuitOp& op, std::mt19937& rng) const;
 
     StateVector state_;
@@ -112,11 +115,13 @@ private:
     std::uint32_t noise_seed_ = 1;
     bool mixed_ = false;
     bool branched_ = false;
+    bool approximate_ = false;
     mutable std::mt19937 rng_{std::random_device{}()};
 
     std::vector<Branch> branches_;
     std::vector<StateVector> checkpoints_;
     std::vector<std::vector<Branch>> branch_checkpoints_;
+    std::vector<char> sampled_checkpoints_;
     std::size_t checkpoint_bytes_ = 0;
     std::vector<Circuit> undo_stack_;
     std::vector<Circuit> redo_stack_;
