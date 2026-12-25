@@ -2,7 +2,25 @@
   "version": 1,
   "num_qubits": 2,
   "category": "Algorithms",
-  "description": "2-qubit Grover search for |11>. One oracle (CZ phase flip) + diffusion amplifies the marked state.",
+  "description": "Finds 11 among four options in one step.",
+  "guide": {
+    "intro": "Four boxes, one prize. Opening them one by one could take three looks. Grover's search finds the prize, 11, with one check, by making the wrong answers cancel out.",
+    "steps": [
+      "First half of the setup.",
+      "All four answers are equally likely. The search starts with no idea which one is right.",
+      "This is the check. It marks 11 by flipping its phase. Measuring now would still tell you nothing.",
+      "The other nine gates turn that mark into a high chance. This one starts mixing the answers together.",
+      "The mix is complete. With only two qubits, the state happens to look the same as right after the check.",
+      "The two X gates trade 0s and 1s, so that the next gate can reach 00.",
+      "The same trade on q1. What was 00 now sits at 11.",
+      "This flips the phase of what used to be 00. It is the heart of the search.",
+      "Trades q0 back.",
+      "Trades q1 back. The phases are now set so that wrong answers will cancel.",
+      "The answers that start with 0 cancel out.",
+      "10 cancels as well. All the chance is now on 11."
+    ],
+    "result": "Every run gives 11, the marked answer, after a single check. With more qubits, the check and the mixing are repeated a few times."
+  },
   "operations": [
     { "gate": "H", "column": 0, "qubit": 0 },
     { "gate": "H", "column": 0, "qubit": 1 },

@@ -2,7 +2,17 @@
   "version": 1,
   "num_qubits": 2,
   "category": "Basics",
-  "description": "Phase kickback from a target in |1> flips the first qubit after H.",
+  "description": "A phase on one qubit flips the other.",
+  "guide": {
+    "intro": "Measuring can't show a phase directly. This circuit makes one visible by turning it into a flipped qubit.",
+    "steps": [
+      "q1 becomes 1. The Controlled-Z later on needs this, because it only acts when both qubits are 1.",
+      "q0 is now an equal mix, and both parts have the same phase.",
+      "Where both qubits are 1, the phase flips. The two parts of q0 are now opposite, although no chance has changed.",
+      "A second H normally undoes the first and brings back 0. Because the phase flipped, it brings 1 instead."
+    ],
+    "result": "Every run gives 11. No gate flipped q0 directly. The phase picked up from q1 did it. This trick is called phase kickback, and many quantum algorithms rely on it."
+  },
   "operations": [
     {"gate": "X", "column": 0, "qubit": 1},
     {"gate": "H", "column": 1, "qubit": 0},

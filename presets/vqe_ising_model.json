@@ -2,7 +2,21 @@
   "version": 1,
   "num_qubits": 3,
   "category": "Research",
-  "description": "3-qubit Transverse-Field Ising Model (TFIM) VQE variational ground state ansatz.",
+  "description": "Starting circuit for a three-qubit Ising model.",
+  "guide": {
+    "intro": "The Ising model is a row of tiny magnets that point up or down and influence their neighbors. This circuit is an untrained guess at its lowest-energy state, with one qubit per magnet.",
+    "steps": [
+      "Tips the first magnet a little.",
+      "The same for the second.",
+      "And the third.",
+      "Links the first two neighbors.",
+      "Links the next two, so the whole row is connected.",
+      "A second, smaller round of tips after linking. First q0.",
+      "Then q1.",
+      "Then q2. That makes six angles for an optimizer to adjust."
+    ],
+    "result": "000 is the most common result, at about three runs in four. Training would adjust the six angles to lower the energy. In the VQE tab, choose Transverse Ising to see that happen."
+  },
   "operations": [
     { "gate": "Ry", "column": 0, "qubit": 0, "param1": 0.5 },
     { "gate": "Ry", "column": 0, "qubit": 1, "param1": 0.5 },

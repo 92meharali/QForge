@@ -4,6 +4,7 @@
 #include "qsim/state_vector.hpp"
 #include "qsim/types.hpp"
 
+#include <cstdint>
 #include <optional>
 #include <random>
 #include <utility>
@@ -18,6 +19,10 @@ struct QubitView {
     double bloch_y = 0.0;
     double bloch_z = 1.0;
 };
+
+/// Applies one gate of a circuit. A condition acts like a control on the measured qubits, which gives the same
+/// chances as measuring first, because condition_problem() keeps those qubits unchanged after their measurement.
+void apply_op(StateVector& state, const CircuitOp& op);
 
 QubitView compute_qubit_view(const StateVector& state, int qubit);
 
@@ -36,6 +41,17 @@ public:
     InitialStatePreset initial_state() const { return initial_preset_; }
     void set_collapse_on_measure(bool collapse);
     bool collapse_on_measure() const { return collapse_on_measure_; }
+    /// Chance, from 0 to 1, that a gate puts an X, Y or Z error on each qubit it touches.
+    void set_noise(double probability);
+    double noise() const { return noise_; }
+    void set_noise_seed(std::uint32_t seed);
+
+    /// The shown chances are an average, so phases and amplitudes are not one state.
+    bool mixed() const { return mixed_; }
+    QubitView qubit_view(int qubit) const;
+
+    /// The circuit as it was last loaded or committed
+    const Circuit& circuit() const { return circuit_; }
 
     /// Run all gates from current step to end (or full circuit on reset)
     void run_all();
@@ -43,7 +59,7 @@ public:
     void step_back();
 
     int current_step() const { return step_; }
-    int total_steps() const { return static_cast<int>(gate_sequence_.size()); }
+    int total_steps() const { return static_cast<int>(steps_.size()); }
     bool at_end() const { return step_ >= total_steps(); }
 
     std::vector<QubitView> qubit_views() const;
@@ -63,24 +79,45 @@ public:
     void push_history(const Circuit& circuit);
     bool undo(Circuit& circuit);
     bool redo(Circuit& circuit);
+    bool can_undo() const { return !undo_stack_.empty(); }
+    bool can_redo() const { return !redo_stack_.empty(); }
     void clear_history();
 
 private:
+    struct Branch {
+        double weight = 1;
+        StateVector state;
+        int bits = 0;   // recorded measurement, bit q is qubit q
+        int known = 0;  // which of those bits have been recorded
+        Branch(int qubits) : state(qubits) {}
+    };
+
     void apply_step(int index);
     void apply_initial_state();
     void save_checkpoint(int step);
     void restore_checkpoint(int step);
     void resync_from_circuit_();
+    void show_branches();
+    bool uses_branches() const;
+    int trajectories() const;
+    void spoil(Branch& branch, const CircuitOp& op, std::mt19937& rng) const;
 
     StateVector state_;
     Circuit circuit_;
-    std::vector<CircuitOp> gate_sequence_;
+    std::vector<Step> steps_;
     int step_ = 0;
     InitialStatePreset initial_preset_ = InitialStatePreset::AllZero;
     bool collapse_on_measure_ = false;
+    double noise_ = 0;
+    std::uint32_t noise_seed_ = 1;
+    bool mixed_ = false;
+    bool branched_ = false;
     mutable std::mt19937 rng_{std::random_device{}()};
 
+    std::vector<Branch> branches_;
     std::vector<StateVector> checkpoints_;
+    std::vector<std::vector<Branch>> branch_checkpoints_;
+    std::size_t checkpoint_bytes_ = 0;
     std::vector<Circuit> undo_stack_;
     std::vector<Circuit> redo_stack_;
     static constexpr int kMaxUndo = 48;

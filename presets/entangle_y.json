@@ -2,7 +2,16 @@
   "version": 1,
   "num_qubits": 2,
   "category": "Basics",
-  "description": "Entangle with Y: H on q0, CNOT, Y on q1",
+  "description": "A Bell pair with a Y on the second qubit.",
+  "guide": {
+    "intro": "A Bell pair with one more gate on q1. Watch what changing one half does to the pair.",
+    "steps": [
+      "q0 becomes an equal mix. This is the usual first step for linking qubits.",
+      "The pair is linked. Both qubits always agree at this point.",
+      "Y flips q1 and also changes the phase. 00 becomes 01, and 11 becomes 10. The pair is still linked, but now it disagrees."
+    ],
+    "result": "You see 01 or 10, about half the time each. The qubits are linked as strongly as before, but now they always give opposite answers."
+  },
   "operations": [
     { "gate": "H", "column": 0, "qubit": 0 },
     { "gate": "CNOT", "column": 1, "qubit": 0, "qubit2": 1 },

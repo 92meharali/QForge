@@ -2,7 +2,18 @@
   "version": 1,
   "num_qubits": 2,
   "category": "Research",
-  "description": "VQE ground state solver for H = X0*X1 + Z0*Z1. Rotates qubits with Ry and entangles with CNOT to reach E0 = -2.0.",
+  "description": "Starting circuit for XX + ZZ. Its lowest energy is -2.",
+  "guide": {
+    "intro": "This circuit is a starting guess for the lowest energy of a small two-qubit system called XX + ZZ. The goal is -2, which needs a linked pair that always disagrees.",
+    "steps": [
+      "Tips q0 a little toward 1.",
+      "Tips q1 most of the way to 1.",
+      "Links the two qubits.",
+      "This angle is 0, so it does nothing yet. It is a spare knob for the optimizer.",
+      "A half turn, which flips q1. 00 is now the most likely result."
+    ],
+    "result": "Mostly 00, so the qubits mostly agree. That is far from the goal, because this is only the start. Open the VQE tab, choose XX + ZZ and press Run to watch the energy fall toward -2."
+  },
   "operations": [
     { "gate": "Ry", "column": 0, "qubit": 0, "param1": 0.7853981633974483 },
     { "gate": "Ry", "column": 0, "qubit": 1, "param1": 2.356194490192345 },

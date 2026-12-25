@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "num_qubits": 3,
+  "category": "Advanced",
+  "description": "Coherent teleportation. Prepare any input on q0, then inspect q2 after the controlled corrections.",
+  "operations": [
+    {"gate": "H", "column": 0, "qubit": 1},
+    {"gate": "CNOT", "column": 1, "qubit": 1, "qubit2": 2},
+    {"gate": "CNOT", "column": 2, "qubit": 0, "qubit2": 1},
+    {"gate": "H", "column": 3, "qubit": 0},
+    {"gate": "CNOT", "column": 4, "qubit": 1, "qubit2": 2},
+    {"gate": "CZ", "column": 5, "qubit": 0, "qubit2": 2}
+  ]
+}

@@ -10,6 +10,7 @@ using Complex = std::complex<double>;
 using Amplitude = Complex;
 
 constexpr double kEpsilon = 1e-12;
+constexpr int kMaxQubits = 20;  // a state of 20 qubits is 16 MB; the editor used to stop at 12
 
 enum class InitialStatePreset {
     AllZero,

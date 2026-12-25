@@ -2,7 +2,23 @@
   "version": 1,
   "num_qubits": 3,
   "category": "Algorithms",
-  "description": "Three-qubit Fourier transform with controlled phases and a final wire reversal.",
+  "description": "Three qubits, ending with a swap to reverse the wires.",
+  "guide": {
+    "intro": "The quantum Fourier transform finds repeating patterns and is a key part of Shor's factoring algorithm. The input here is a plain 000, so several gates have nothing to act on yet.",
+    "steps": [
+      "q0 becomes an equal mix. Every qubit gets one H, plus small rotations that depend on the others.",
+      "This would turn q0 if q1 were 1.",
+      "This belongs to the gate before it. Together they make one controlled phase.",
+      "The same idea with a smaller turn, this time depending on q2.",
+      "This completes that second controlled phase.",
+      "q1 becomes an equal mix.",
+      "The only rotation for q1, depending on q2. It has nothing to act on either.",
+      "This completes the third controlled phase.",
+      "The last qubit joins, and every result is equally likely.",
+      "The transform leaves its answer in reverse order. This swap puts the digits right."
+    ],
+    "result": "All eight results appear about equally often. One definite input spreads evenly over every output. After the guide, open Setup and start from All one: the chances stay the same, but the colors form a pattern."
+  },
   "operations": [
     {"gate": "H", "column": 0, "qubit": 0},
     {"gate": "CRz", "column": 1, "qubit": 1, "qubit2": 0, "param1": 1.5707963267948966},

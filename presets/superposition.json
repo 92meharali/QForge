@@ -2,7 +2,14 @@
   "version": 1,
   "num_qubits": 2,
   "category": "Basics",
-  "description": "Equal superposition on q0: (|00> + |01>) / sqrt(2)",
+  "description": "One qubit in an equal mix of 0 and 1.",
+  "guide": {
+    "intro": "The simplest quantum circuit: one gate that puts one qubit into two states at once. q1 is here too, but nothing happens to it.",
+    "steps": [
+      "q0 started as a definite 0. Now it holds 0 and 1 in equal parts. On the sphere, its arrow moves from the top to the side."
+    ],
+    "result": "q0 comes up 0 about half the time and 1 the other half. Each run gives one plain answer. The mix only shows when you repeat it many times."
+  },
   "operations": [
     { "gate": "H", "column": 0, "qubit": 0 }
   ]

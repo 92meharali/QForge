@@ -21,7 +21,7 @@ std::vector<double> qaoa_gradient(const QAOAMaxCutAnsatz& ansatz,
         StateVector state(circuit.num_qubits);
         // This ansatz emits its gates in execution order.
         for (const auto& op : circuit.ops)
-            apply_gate(state, op.kind, op.qubit, op.qubit2, op.qubit3, op.param1);
+            apply_op(state, op);
         return objective.expectation_shots(state, shots, rng);
     };
     for (auto [operation, parameter, scale] : bindings) {

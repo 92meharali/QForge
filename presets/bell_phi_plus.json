@@ -2,7 +2,15 @@
   "version": 1,
   "num_qubits": 2,
   "category": "Basics",
-  "description": "Bell state |Phi+> = (|00> + |11>) / sqrt(2)",
+  "description": "Two qubits that always agree when you measure them.",
+  "guide": {
+    "intro": "A Bell pair is two qubits with one shared outcome. Measure one and you know what the other will say. It takes only two gates.",
+    "steps": [
+      "q0 is now an equal mix of 0 and 1. q1 is still a plain 0, so the two have nothing to do with each other yet.",
+      "q1 flips only in the part of the mix where q0 is 1. So 00 stays 00, and 10 becomes 11. From here, neither qubit has an answer of its own."
+    ],
+    "result": "You only ever see 00 or 11, about half the time each. Each qubit alone looks like a coin flip, yet the two always match. That is entanglement."
+  },
   "operations": [
     { "gate": "H", "column": 0, "qubit": 0 },
     { "gate": "CNOT", "column": 1, "qubit": 0, "qubit2": 1 }

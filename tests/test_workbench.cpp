@@ -88,6 +88,7 @@ TEST_CASE("All examples run and named algorithms produce the advertised results"
     CHECK(run(preset("phase_kick")).probability(3) > 1 - tol);
     CHECK(run(preset("superdense_coding")).probability(3) > 1 - tol);
     auto tele = preset("teleportation");
+    std::erase_if(tele.ops, [](const auto& op) { return op.kind == GateKind::Ry; });
     for (auto& op : tele.ops) op.column += 2;
     tele.add_op({GateKind::H, 0, 0});
     tele.add_op({GateKind::S, 1, 0});

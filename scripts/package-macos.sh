@@ -13,14 +13,6 @@ stage="$(mktemp -d "$PWD/build/package.XXXXXX")"
 trap 'rm -rf "$stage"' EXIT
 app="$stage/QForge.app"
 ditto "$source_app" "$app"
-iconset="$stage/QForge.iconset"
-mkdir "$iconset"
-for size in 16 32 128 256 512; do
-    "$app/Contents/MacOS/QForge" --write-icon "$iconset/icon_${size}x${size}.png" "$size"
-    "$app/Contents/MacOS/QForge" --write-icon "$iconset/icon_${size}x${size}@2x.png" "$((size * 2))"
-done
-iconutil -c icns "$iconset" -o "$app/Contents/Resources/QForge.icns"
-plutil -replace CFBundleIconFile -string QForge.icns "$app/Contents/Info.plist"
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"
 ditto "$app" dist/QForge.app

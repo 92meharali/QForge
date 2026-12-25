@@ -3,6 +3,7 @@
 #include "qsim/ansatz.hpp"
 #include "qsim/analysis.hpp"
 #include "qsim/circuit.hpp"
+#include "qsim/formula.hpp"
 #include "qsim/gates.hpp"
 #include "qsim/json_io.hpp"
 #include "qsim/optimizer.hpp"
@@ -10,7 +11,10 @@
 #include "qsim/qaoa.hpp"
 #include "qsim/simulator.hpp"
 #include "qsim/vqe.hpp"
+#include "code_view.hpp"
+#include "profiles.hpp"
 #include "util.hpp"
+#include "writer.hpp"
 
 #include <GLFW/glfw3.h>
 
@@ -24,15 +28,18 @@
 struct PresetEntry {
     std::string path;
     std::string name;
+    std::string title;
     std::string description;
     std::string category;
     bool user_preset = false;
+    qsim::Circuit circuit;
 };
 
 enum class ImportDialog { None, Json, Qasm };
 
 enum class AppTab {
     CircuitEditor,
+    Code,
     VQEStudio,
     QAOAStudio,
 };
@@ -68,9 +75,9 @@ struct AppState {
     bool eraser_mode = false;
     double rotation_param = 1.5707963267948966;
 
-    bool filter_probs = false;
     bool auto_run_on_edit = true;
     bool collapse_on_measure = false;
+    double gate_error = 0;
     qsim::InitialStatePreset initial_state = qsim::InitialStatePreset::AllZero;
     int shot_count = 1024;
     int min_time_columns = 8;
@@ -88,11 +95,37 @@ struct AppState {
 
     void cancel_placement();
     void load_example(const std::string& stem);
-    void replace_circuit(qsim::Circuit next, const std::string& name, const std::string& description = {});
-    void commit_edit();
+    void replace_circuit(qsim::Circuit next, const std::string& name, const std::string& description = {},
+                         bool undoable = false);
+    void commit_edit();  // puts the last circuit back when a condition would no longer work
+    void set_block(int block, bool open);
+    void move_knob(int knob, double value);        // while a slider moves
+    void keep_knobs(const qsim::Circuit& before);  // when it is let go, so one Undo takes back the whole move
     void seek(int step);
 
     std::vector<std::pair<int, int>> shot_histogram;
+
+    // The step-by-step guide, see guide.hpp
+    int guide_stage = -1;  // -1 when closed
+    qsim::Guide guide;          // came with the open file
+    std::string guide_circuit;  // the circuit it was written for
+    qsim::Guide guide_text;     // on screen now
+    bool guide_written = false;  // false falls back to general explanations
+    bool guide_ai = false;       // written by Gemini
+    std::shared_ptr<writer::Job> guide_job;
+    std::string guide_error;
+    bool show_guide_key = false;
+    qsim::InitialStatePreset guide_initial = qsim::InitialStatePreset::AllZero;
+    bool guide_collapse = false;
+    double guide_noise = 0;
+    void start_guide();
+    void write_guide();
+    void check_guide();
+    void guide_to(int stage);
+    void leave_guide();
+    void stop_guide();
+
+    CodeState code;
 
     std::optional<int> pending_qubit;
     std::optional<int> pending_qubit2;
@@ -106,10 +139,13 @@ struct AppState {
     std::string presets_dir;
 
     AppSettings settings;
+    Profiles profiles;
 
     bool show_about = false;
     bool show_preset_browser = false;
     bool show_save_preset = false;
+    bool show_account = false;
+    bool show_my_circuits = false;
     ImportDialog import_dialog = ImportDialog::None;
 
     std::array<char, 512> import_path_buf{};
@@ -152,9 +188,6 @@ struct AppState {
     int qaoa_steps_per_frame = 1;
     std::vector<std::vector<double>> qaoa_landscape;
     bool qaoa_landscape_dirty = true;
-    int qaoa_new_edge_u = 0;
-    int qaoa_new_edge_v = 1;
-
     void sync_simulator();
     int place_gate(int qubit, int column);
     void erase_at(int qubit, int column);
@@ -191,7 +224,10 @@ struct AppState {
     void update_qaoa_landscape();
 };
 
+std::filesystem::path user_preset_path(const std::string& name);
+
 void app_init(AppState& app, const std::string& presets_dir);
 void app_shutdown(AppState& app, int window_w, int window_h);
 void app_frame(AppState& app, struct GLFWwindow* window);
+void draw_app_menu(AppState& app, struct GLFWwindow* window);  // the items behind the logo
 int run_app(int argc, char** argv);

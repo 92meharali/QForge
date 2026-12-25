@@ -192,6 +192,41 @@ TEST_CASE("Multi-shot sampling sums to shot count", "[simulator]") {
     CHECK(total == 1000);
 }
 
+TEST_CASE("A gate after a measurement uses the measured answer", "[simulator]") {
+    Circuit circuit;
+    circuit.num_qubits = 1;
+    circuit.add_op({GateKind::H, 0, 0, -1, -1, 0, 0, 0, 1});
+    circuit.add_op({GateKind::Measure, 1, 0, -1, -1, 0, 0, 0, 2});
+    circuit.add_op({GateKind::H, 2, 0, -1, -1, 0, 0, 0, 3});
+    Simulator sim(1);
+    sim.load_circuit(circuit);
+    sim.run_all();
+    CHECK(sim.mixed());
+    CHECK(std::abs(sim.state().probability(0) - 0.5) < 1e-9);
+    CHECK(std::abs(sim.state().probability(1) - 0.5) < 1e-9);
+    sim.step_back();
+    CHECK(std::abs(sim.state().probability(0) - 0.5) < 1e-9);
+}
+
+TEST_CASE("Gate error changes a circuit that noise can spoil", "[simulator]") {
+    Circuit circuit;
+    circuit.num_qubits = 1;
+    circuit.add_op({GateKind::X, 0, 0, -1, -1, 0, 0, 0, 1});
+    Simulator ideal(1);
+    ideal.load_circuit(circuit);
+    ideal.run_all();
+    CHECK(ideal.state().probability(1) > 1 - 1e-12);
+
+    Simulator noisy(1);
+    noisy.set_noise(1);
+    noisy.set_noise_seed(7);
+    noisy.load_circuit(circuit);
+    noisy.run_all();
+    CHECK(noisy.mixed());
+    CHECK(noisy.state().probability(0) + noisy.state().probability(1) > 1 - 1e-9);
+    CHECK(noisy.state().probability(1) < 1 - 1e-6);
+}
+
 TEST_CASE("Highlight column tracks step", "[simulator]") {
     Circuit circuit;
     circuit.num_qubits = 2;

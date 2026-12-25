@@ -140,7 +140,15 @@ bool valid_wires(const CircuitOp& op, int n) {
            (arity < 3 || (valid(op.qubit3) && op.qubit3 != op.qubit2 && op.qubit3 != op.qubit));
 }
 
-void emit_qasm_gate(std::ostringstream& out, const CircuitOp& op) {
+// OpenQASM 2 can only compare whole registers, so circuits with conditions get one register per bit.
+void emit_qasm_gate(std::ostringstream& out, const CircuitOp& op, bool split) {
+    if (op.if_mask) {
+        int q = 0;
+        while (!(op.if_mask >> q & 1)) ++q;
+        if (op.if_mask != 1 << q)
+            throw std::invalid_argument("OpenQASM 2 can't express a gate that depends on two measurements. Use the Code tab.");
+        out << "if(c" << q << "==" << (op.if_ones >> q & 1) << ") ";
+    }
     const auto& info = gate_info(op.kind);
     for (auto [kind, name] : instructions)
         if (kind == op.kind) out << name;
@@ -152,7 +160,7 @@ void emit_qasm_gate(std::ostringstream& out, const CircuitOp& op) {
     out << " q[" << op.qubit << ']';
     if (info.num_qubits >= 2) out << ",q[" << op.qubit2 << ']';
     if (info.num_qubits >= 3) out << ",q[" << op.qubit3 << ']';
-    if (op.kind == GateKind::Measure) out << " -> c[" << op.qubit << ']';
+    if (op.kind == GateKind::Measure) split ? out << " -> c" << op.qubit << "[0]" : out << " -> c[" << op.qubit << ']';
     out << ";\n";
 }
 
@@ -187,7 +195,8 @@ CircuitOp parse_gate(const std::string& stmt, int column, int n) {
         auto arrow = rest.find("->");
         if (arrow == std::string::npos) throw std::invalid_argument("Expected measure q[i] -> c[i]");
         const int q = parse_qubit_index(rest.substr(0, arrow));
-        if (trim(rest.substr(arrow + 2)) != "c[" + std::to_string(q) + "]")
+        const auto bit = trim(rest.substr(arrow + 2)), wire = std::to_string(q);
+        if (bit != "c[" + wire + "]" && bit != "c" + wire + "[0]")
             throw std::invalid_argument("Only matching classical bit indices are supported");
         rest = rest.substr(0, arrow);
     }
@@ -217,10 +226,12 @@ std::string circuit_to_qasm(const Circuit& circuit) {
     std::stable_sort(ops.begin(), ops.end(), [](const auto& a, const auto& b) {
         return a.column == b.column ? a.id < b.id : a.column < b.column;
     });
+    const bool split = std::any_of(ops.begin(), ops.end(), [](const auto& op) { return op.if_mask != 0; });
     if (std::any_of(ops.begin(), ops.end(), [](const auto& op) { return op.kind == GateKind::Measure; }))
-        out << "creg c[" << circuit.num_qubits << "];\n";
+        for (int q = 0; q < (split ? circuit.num_qubits : 1); ++q)
+            split ? out << "creg c" << q << "[1];\n" : out << "creg c[" << circuit.num_qubits << "];\n";
     for (const auto& op : ops) {
-        if (valid_wires(op, circuit.num_qubits)) emit_qasm_gate(out, op);
+        if (valid_wires(op, circuit.num_qubits)) emit_qasm_gate(out, op, split);
     }
     return out.str();
 }
@@ -244,6 +255,11 @@ Circuit circuit_from_qasm(const std::string& qasm) {
                     continue;
                 if (stmt.starts_with("qreg ") || stmt.starts_with("creg ")) {
                     const bool quantum = stmt[0] == 'q';
+                    if (const auto name = trim(stmt.substr(5)); !quantum && name.ends_with("[1]") && name.size() > 4 && name[0] == 'c' &&
+                        name.find_first_not_of("0123456789", 1) == name.size() - 3) {
+                        classical = std::max(classical, std::stoi(name.substr(1)) + 1);  // one register per bit
+                        continue;
+                    }
                     int& count = quantum ? circuit.num_qubits : classical;
                     auto reg = trim(stmt.substr(5));
                     if (count || reg.empty() || reg.front() != (quantum ? 'q' : 'c'))
@@ -254,7 +270,25 @@ Circuit circuit_from_qasm(const std::string& qasm) {
                     continue;
                 }
                 if (!circuit.num_qubits) throw std::invalid_argument("Declare qreg before gates");
+                int condition = -1, value = 0;
+                if (stmt.starts_with("if")) {
+                    const auto open = stmt.find('('), middle = stmt.find("=="), close = stmt.find(')');
+                    if (open == std::string::npos || middle == std::string::npos || close == std::string::npos || open > middle || middle > close)
+                        throw std::invalid_argument("Expected if(c0==1)");
+                    const auto name = trim(stmt.substr(open + 1, middle - open - 1)), number = trim(stmt.substr(middle + 2, close - middle - 2));
+                    if (name.size() < 2 || name.size() > 3 || name[0] != 'c' || name.find_first_not_of("0123456789", 1) != std::string::npos ||
+                        (number != "0" && number != "1"))
+                        throw std::invalid_argument("Conditions need one register per bit, like if(c0==1)");
+                    condition = std::stoi(name.substr(1));
+                    if (condition >= circuit.num_qubits || condition >= classical) throw std::invalid_argument("Missing classical bit");
+                    value = number == "1";
+                    stmt = trim(stmt.substr(close + 1));
+                }
                 auto op = parse_gate(stmt, static_cast<int>(circuit.ops.size()), circuit.num_qubits);
+                if (condition >= 0) {
+                    op.if_mask = 1 << condition;
+                    op.if_ones = value << condition;
+                }
                 if (op.kind == GateKind::Measure && op.qubit >= classical)
                     throw std::invalid_argument("Missing classical bit");
                 circuit.add_op(op);
@@ -262,6 +296,7 @@ Circuit circuit_from_qasm(const std::string& qasm) {
         }
         if (!trim(buffer).empty()) throw std::invalid_argument("Missing semicolon");
         if (!circuit.num_qubits) throw std::invalid_argument("Missing qreg");
+        if (const auto problem = condition_problem(circuit); !problem.empty()) throw std::invalid_argument(problem);
     } catch (const std::exception& e) {
         throw std::invalid_argument("Line " + std::to_string(line_number) + " - " + e.what());
     }

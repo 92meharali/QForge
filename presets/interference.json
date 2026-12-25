@@ -2,7 +2,17 @@
   "version": 1,
   "num_qubits": 2,
   "category": "Basics",
-  "description": "Sweep Rz on q0. The second H turns phase into a probability, then CX copies the result to q1.",
+  "description": "Turns a phase into a probability. Sweep Rz on q0 to see it. CX then copies the result to q1.",
+  "guide": {
+    "intro": "Two H gates in a row cancel out. Put a phase between them and they no longer do. This is interference.",
+    "steps": [
+      "q0 splits into an equal mix, like a wave taking two paths.",
+      "One path shifts by a quarter turn against the other. You can't see it in the chances yet.",
+      "The paths meet again. With no shift, q0 would return to 0. With a half turn it would become 1. A quarter turn lands in the middle.",
+      "q1 now follows q0, so both show the same result."
+    ],
+    "result": "About half 00 and half 11, because the shift was a quarter turn. Open Angle sweep to see how the chance rises and falls as that angle changes."
+  },
   "operations": [
     {"gate": "H", "column": 0, "qubit": 0},
     {"gate": "Rz", "column": 1, "qubit": 0, "param1": 1.5707963267948966},

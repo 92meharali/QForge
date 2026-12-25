@@ -2,7 +2,18 @@
   "version": 1,
   "num_qubits": 2,
   "category": "Research",
-  "description": "Variational QC demo: Ry(θ) rotations on both qubits + CNOT entangler. Tune angles with the parametric slider when Ry is selected.",
+  "description": "Four rotations and a CX. Click an Ry to tune its angle.",
+  "guide": {
+    "intro": "A trainable circuit, a bit like a tiny neural network. The angles are knobs. Training means turning them until the results are what you want. These angles are only an example.",
+    "steps": [
+      "Knob one tips q0 a little toward 1.",
+      "Knob two tips q1 a bit further.",
+      "This links the qubits, so the knobs can work together instead of each moving one qubit.",
+      "Knob three adjusts q0 after the link.",
+      "Knob four adjusts q1. 01 is now the most likely result."
+    ],
+    "result": "01 leads with about half the runs. Turn any knob and the balance shifts. To try it, exit the guide, click an Ry gate and move its slider."
+  },
   "operations": [
     { "gate": "Ry", "column": 0, "qubit": 0, "param1": 0.7853981633974483 },
     { "gate": "Ry", "column": 0, "qubit": 1, "param1": 1.2 },

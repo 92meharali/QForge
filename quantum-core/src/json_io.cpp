@@ -1,5 +1,6 @@
 #include "qsim/json_io.hpp"
 
+#include "qsim/formula.hpp"
 #include "qsim/gates.hpp"
 
 #include <fstream>
@@ -99,6 +100,15 @@ void validate_circuit_op(const CircuitOp& op, int num_qubits) {
 Circuit parse_circuit_ops(const nlohmann::json& j) {
     Circuit circuit;
     circuit.num_qubits = j.at("num_qubits").get<int>();
+    for (const auto& entry : j.value("blocks", nlohmann::json::array())) {
+        Block block{entry.at("name").get<std::string>(), entry.value("parent", -1), entry.value("open", false)};
+        // Parents come first, which also rules out loops.
+        if (block.parent < -1 || block.parent >= static_cast<int>(circuit.blocks.size()))
+            throw std::invalid_argument("block with a missing parent");
+        circuit.blocks.push_back(std::move(block));
+    }
+    for (const auto& entry : j.value("knobs", nlohmann::json::array()))
+        circuit.knobs.push_back({entry.at("name").get<std::string>(), entry.at("value").get<double>()});
     int id = 1;
     for (const auto& entry : j.at("operations")) {
         CircuitOp op;
@@ -110,10 +120,24 @@ Circuit parse_circuit_ops(const nlohmann::json& j) {
         if (entry.contains("param1")) op.param1 = entry["param1"].get<double>();
         if (entry.contains("param2")) op.param2 = entry["param2"].get<double>();
         if (entry.contains("param3")) op.param3 = entry["param3"].get<double>();
+        if (entry.contains("if")) {
+            for (const auto& [name, bit] : entry["if"].items()) {
+                const int q = std::stoi(name);
+                if (q < 0 || q >= circuit.num_qubits || q >= 20) throw std::invalid_argument("condition on a missing qubit");
+                op.if_mask |= 1 << q;
+                if (bit.get<int>()) op.if_ones |= 1 << q;
+            }
+        }
+        op.block = entry.value("block", -1);
+        if (op.block < -1 || op.block >= static_cast<int>(circuit.blocks.size()))
+            throw std::invalid_argument("gate in a missing block");
+        if (entry.contains("formulas")) op.formula = entry["formulas"].get<std::array<std::string, 3>>();
         op.id = id++;
         validate_circuit_op(op, circuit.num_qubits);
         circuit.add_op(op);
     }
+    if (const auto problem = condition_problem(circuit); !problem.empty()) throw std::invalid_argument(problem);
+    apply_knobs(circuit);
     return circuit;
 }
 
@@ -137,9 +161,16 @@ std::string circuit_to_json(const Circuit& circuit, const std::string& descripti
         if (op.param1 != 0.0) entry["param1"] = op.param1;
         if (op.param2 != 0.0) entry["param2"] = op.param2;
         if (op.param3 != 0.0) entry["param3"] = op.param3;
+        for (int q = 0; op.if_mask >> q; ++q)
+            if (op.if_mask >> q & 1) entry["if"][std::to_string(q)] = op.if_ones >> q & 1;
+        if (op.block >= 0) entry["block"] = op.block;
+        if (op.formula != std::array<std::string, 3>{}) entry["formulas"] = op.formula;
         ops.push_back(entry);
     }
     j["operations"] = ops;
+    for (const auto& block : circuit.blocks)
+        j["blocks"].push_back({{"name", block.name}, {"parent", block.parent}, {"open", block.open}});
+    for (const auto& knob : circuit.knobs) j["knobs"].push_back({{"name", knob.name}, {"value", knob.value}});
     return j.dump(2);
 }
 
@@ -156,6 +187,11 @@ CircuitDocument circuit_document_from_json(const std::string& json) {
     }
     if (j.contains("category")) {
         doc.category = j["category"].get<std::string>();
+    }
+    if (j.contains("guide")) {
+        const auto& guide = j["guide"];
+        doc.guide = {guide.value("intro", ""), guide.value("steps", std::vector<std::string>{}),
+                     guide.value("result", "")};
     }
     return doc;
 }

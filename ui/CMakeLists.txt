@@ -4,7 +4,17 @@ set(IMGUI_DIR ${CMAKE_SOURCE_DIR}/third_party/imgui-1.90.4)
 
 add_executable(quantum-lab
     app.cpp
+    account.cpp
+    profiles.cpp
     workbench.cpp
+    gate_art.cpp
+    examples.cpp
+    explain.cpp
+    guide.cpp
+    writer.cpp
+    runner.cpp
+    code_view.cpp
+    widgets.cpp
     util.cpp
     vqe_view.cpp
     qaoa_view.cpp
@@ -21,7 +31,8 @@ target_include_directories(quantum-lab PRIVATE
     ${IMGUI_DIR}/backends
 )
 
-target_link_libraries(quantum-lab PRIVATE quantum-core glfw)
+find_package(Threads REQUIRED)
+target_link_libraries(quantum-lab PRIVATE quantum-core glfw Threads::Threads)
 
 if(WIN32)
     target_link_libraries(quantum-lab PRIVATE opengl32 comdlg32 shell32)
@@ -43,6 +54,7 @@ if(APPLE)
         MACOSX_BUNDLE TRUE OUTPUT_NAME QForge
         MACOSX_BUNDLE_GUI_IDENTIFIER "dev.meharali.qforge"
         MACOSX_BUNDLE_BUNDLE_NAME QForge
+        MACOSX_BUNDLE_ICON_FILE QForge.icns
         MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
         MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}")
     set(resource_dir "$<TARGET_BUNDLE_CONTENT_DIR:quantum-lab>/Resources")
@@ -59,3 +71,10 @@ add_custom_command(TARGET quantum-lab POST_BUILD
         ${IMGUI_DIR}/misc/fonts/Roboto-Medium.ttf
         ${IMGUI_DIR}/misc/fonts/Cousine-Regular.ttf "${resource_dir}"
 )
+
+if(APPLE)
+    # The app draws its own icon.
+    add_custom_command(TARGET quantum-lab POST_BUILD
+        COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/make-icns.sh "$<TARGET_FILE:quantum-lab>" "${resource_dir}/QForge.icns"
+        VERBATIM)
+endif()

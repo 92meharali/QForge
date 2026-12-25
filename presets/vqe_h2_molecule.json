@@ -2,7 +2,18 @@
   "version": 1,
   "num_qubits": 2,
   "category": "Research",
-  "description": "VQE ground state circuit for minimal-basis STO-3G Hydrogen molecule (H2) at equilibrium bond distance R=0.7414 A.",
+  "description": "Starting circuit for the hydrogen molecule.",
+  "guide": {
+    "intro": "VQE searches for the lowest energy of a molecule, here hydrogen. This circuit is a first guess with four adjustable angles. They all start small, before any training.",
+    "steps": [
+      "The first angle barely tips q0. That is on purpose, since this is only a starting point.",
+      "The same tiny tip for q1.",
+      "This links the qubits. Electrons in a molecule affect each other, and the link lets the circuit describe that.",
+      "The third angle adjusts q0 after the link.",
+      "The fourth angle does the same for q1."
+    ],
+    "result": "Almost every run gives 00, because nothing has been trained yet. Open the VQE tab, choose H2 molecule and press Run to watch the energy drop."
+  },
   "operations": [
     { "gate": "Ry", "column": 0, "qubit": 0, "param1": 0.1 },
     { "gate": "Ry", "column": 0, "qubit": 1, "param1": 0.1 },

@@ -2,7 +2,19 @@
   "version": 1,
   "num_qubits": 2,
   "category": "Algorithms",
-  "description": "Superdense coding: share a Bell pair, encode classical bits 11 (X then Z on Alice's qubit), Bob decodes with CNOT+H.",
+  "description": "Sends two classical bits with one qubit. A shared Bell pair makes it work. The message here is 11.",
+  "guide": {
+    "intro": "Alice wants to tell Bob two ordinary bits but can send only one qubit. A Bell pair they share beforehand makes it possible. The message here is 11. q0 belongs to Alice and q1 to Bob.",
+    "steps": [
+      "The first step of the shared pair.",
+      "The pair is ready. Alice takes q0 and Bob takes q1.",
+      "Alice stores one bit by flipping her qubit. For a 0 she would skip this gate.",
+      "She stores the other bit as a phase, then sends q0 to Bob.",
+      "Bob now has both qubits and starts reading. This gate pulls the pair apart, and q1 shows the first stored bit.",
+      "This turns the phase on q0 into the other bit."
+    ],
+    "result": "Every run gives 11, the message Alice sent. She only touched her own qubit, yet Bob read two bits."
+  },
   "operations": [
     { "gate": "H", "column": 0, "qubit": 0 },
     { "gate": "CNOT", "column": 1, "qubit": 0, "qubit2": 1 },

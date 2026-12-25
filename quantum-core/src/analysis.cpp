@@ -38,8 +38,9 @@ std::vector<SweepPoint> sweep_rotation(const Circuit& circuit, InitialStatePrese
     preparation.set_initial_state(initial);
     preparation.reset();
     auto prefix = preparation.state();
-    auto execute = [](StateVector& state, const CircuitOp& op, double theta) {
-        apply_gate(state, op.kind, op.qubit, op.qubit2, op.qubit3, theta, op.param2, op.param3);
+    auto execute = [](StateVector& state, CircuitOp op, double theta) {
+        op.param1 = theta;
+        apply_op(state, op);
     };
     for (auto it = gates.begin(); it != target; ++it) execute(prefix, *it, it->param1);
 

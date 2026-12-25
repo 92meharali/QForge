@@ -2,7 +2,28 @@
   "version": 1,
   "num_qubits": 3,
   "category": "Algorithms",
-  "description": "QAOA MaxCut circuit for 3-node Triangle graph: H on all qubits + cost unitary (ZZ terms on edges 0-1, 1-2, 2-0) + mixer unitary (Rx on all qubits).",
+  "description": "One QAOA layer that splits a triangle graph.",
+  "guide": {
+    "intro": "Put three connected points into two groups, called 0 and 1, so that as many links as possible run between the groups. In a triangle, two of the three links is the best you can do.",
+    "steps": [
+      "Point q0 could be in either group.",
+      "So could q1.",
+      "And q2. Every way to split them is now equally likely.",
+      "Scoring the link between q0 and q1 takes three gates. This one compares the two points.",
+      "This shifts the phase depending on whether they are in the same group.",
+      "This undoes the comparison, and only the phase stays.",
+      "Now the link between q1 and q2. Compare.",
+      "Shift the phase.",
+      "Undo the comparison.",
+      "The last link, between q0 and q2. Compare.",
+      "Shift the phase.",
+      "Undo the comparison. All links are scored. Good and bad splits now differ in phase, but not yet in chance.",
+      "Now phases turn into chances. This lets q0 change groups, and the odds start to move.",
+      "The same for q1. 000 and 111, which cut nothing, are almost gone.",
+      "The same for q2. The six good splits end up equally likely."
+    ],
+    "result": "000 and 111 almost never appear, because everything in one group cuts no links. The other six results all cut two links, the best possible."
+  },
   "operations": [
     { "gate": "H", "column": 0, "qubit": 0 },
     { "gate": "H", "column": 0, "qubit": 1 },

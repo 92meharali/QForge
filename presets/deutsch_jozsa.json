@@ -2,7 +2,19 @@
   "version": 1,
   "num_qubits": 3,
   "category": "Algorithms",
-  "description": "Deutsch-Jozsa (constant f=0): 2 input qubits + ancilla. After H layers, inputs stay |00> — oracle is identity.",
+  "description": "Tells constant from balanced in one query. This one is constant, so the first two qubits stay 0.",
+  "guide": {
+    "intro": "You get a box that is either constant (always the same answer) or balanced (half 0, half 1). This circuit tells which with one question. q2 is a helper. The box here is constant, so it is empty. The double line marks its place.",
+    "steps": [
+      "The helper becomes 1, ready for its H later on.",
+      "q0 becomes an equal mix, so it asks about 0 and 1 together.",
+      "The first two qubits now hold all four possible questions at once.",
+      "The helper becomes a mix with opposite phases. A box that did something would leave its mark as a phase.",
+      "The box left no mark, so q0 returns to 0.",
+      "q1 returns to 0 as well."
+    ],
+    "result": "The first two digits are always 00, which means constant. A balanced box would never give 00. The last digit is the helper, so you can ignore it."
+  },
   "operations": [
     { "gate": "X", "column": 0, "qubit": 2 },
     { "gate": "H", "column": 1, "qubit": 0 },

@@ -9,6 +9,8 @@ add_library(quantum-core
     src/analysis.cpp
     src/json_io.cpp
     src/qasm_io.cpp
+    src/code_io.cpp
+    src/formula.cpp
     src/pauli.cpp
     src/ansatz.cpp
     src/qaoa.cpp

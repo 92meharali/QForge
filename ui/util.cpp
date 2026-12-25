@@ -34,6 +34,7 @@
 #ifdef __APPLE__
 std::string mac_resource_dir();
 void mac_open_link(const char* url);
+void mac_set_appearance(bool light);
 std::optional<std::string> mac_file_dialog(const char* title, const char* default_name);
 #endif
 
@@ -60,35 +61,31 @@ std::string exe_dir() {
 }
 #endif
 
-void put_rgba(std::vector<std::uint8_t>& img, int w, int h, int x, int y, std::uint8_t r,
-              std::uint8_t g, std::uint8_t b) {
-    if (x < 0 || y < 0 || x >= w || y >= h) return;
-    const int i = (y * w + x) * 4;
-    img[static_cast<std::size_t>(i + 0)] = r;
-    img[static_cast<std::size_t>(i + 1)] = g;
-    img[static_cast<std::size_t>(i + 2)] = b;
-    img[static_cast<std::size_t>(i + 3)] = 255;
-}
+// The logo is two linked rings, measured in units of one ring's radius.
+constexpr float ring_offset = .625f, ring_stroke = .375f, ring_gap = .21f;
+constexpr float logo_width = 2 * (1 + ring_offset) + ring_stroke;
 
-std::vector<std::uint8_t> render_phi_icon(int size) {
-    std::vector<std::uint8_t> img(static_cast<std::size_t>(size * size * 4), 0);
-    const float cx = (size - 1) * 0.5f;
-    const float cy = (size - 1) * 0.5f;
-    const float radius = size * 0.36f;
-    const float line_half = size * 0.30f;
-    const float stroke = std::max(1.2f, size * 0.075f);
-
-    for (int y = 0; y < size; ++y) {
+// White rings on a black tile. Edges are smoothed by their distance to the pixel.
+std::vector<std::uint8_t> render_icon(int size) {
+    std::vector<std::uint8_t> img(static_cast<std::size_t>(size) * size * 4, 0);
+    const float mid = size / 2.f, half = size * (size >= 64 ? .402f : .48f), corner = half * .45f;
+    const float unit = 2 * half * (size >= 64 ? .68f : .8f) / logo_width;
+    auto cover = [](float inside) { return std::clamp(inside + .5f, 0.f, 1.f); };
+    for (int y = 0; y < size; ++y)
         for (int x = 0; x < size; ++x) {
-            put_rgba(img, size, size, x, y, 18, 27, 40);
-            const float px = static_cast<float>(x) + 0.5f;
-            const float py = static_cast<float>(y) + 0.5f;
-            const float dist = std::hypot(px - cx, py - cy);
-            const bool ring = std::abs(dist - radius) <= stroke;
-            const bool stem = std::abs(px - cx) <= stroke && std::abs(py - cy) <= line_half;
-            if (ring || stem) put_rgba(img, size, size, x, y, 92, 233, 193);
+            const float px = x + .5f - mid, py = y + .5f - mid;
+            const float qx = std::abs(px) - half + corner, qy = std::abs(py) - half + corner;
+            const float edge = std::hypot(std::max(qx, 0.f), std::max(qy, 0.f)) + std::min(std::max(qx, qy), 0.f) - corner;
+            const float left = std::abs(std::hypot(px + ring_offset * unit, py) - unit);
+            const float right = std::abs(std::hypot(px - ring_offset * unit, py) - unit);
+            // The right ring passes in front at the top and behind at the bottom.
+            const float front = py < 0 ? right : left, back = py < 0 ? left : right;
+            const float line = ring_stroke / 2 * unit;
+            const float rings = std::max(cover(line - front), std::min(cover(line - back), 1 - cover(line + ring_gap * unit - front)));
+            auto* out = &img[(static_cast<std::size_t>(y) * size + x) * 4];
+            out[0] = out[1] = out[2] = static_cast<std::uint8_t>(std::lround(12 + 243 * rings));
+            out[3] = static_cast<std::uint8_t>(std::lround(255 * cover(-edge)));
         }
-    }
     return img;
 }
 
@@ -141,7 +138,7 @@ std::string resolve_presets_dir(int argc, char** argv) {
 }
 
 bool export_app_icon_png(const std::string& path, int size) {
-    const auto rgba = render_phi_icon(size);
+    const auto rgba = render_icon(size);
     return write_png_file(path, size, size, rgba);
 }
 
@@ -200,11 +197,11 @@ void set_window_icon(GLFWwindow* window) {
     static std::vector<std::uint8_t> s16, s32, s48, s64, s128;
     static bool ready = false;
     if (!ready) {
-        s16 = render_phi_icon(16);
-        s32 = render_phi_icon(32);
-        s48 = render_phi_icon(48);
-        s64 = render_phi_icon(64);
-        s128 = render_phi_icon(128);
+        s16 = render_icon(16);
+        s32 = render_icon(32);
+        s48 = render_icon(48);
+        s64 = render_icon(64);
+        s128 = render_icon(128);
         ready = true;
     }
     GLFWimage images[5] = {{16, 16, s16.data()},  {32, 32, s32.data()},  {48, 48, s48.data()},
@@ -214,10 +211,19 @@ void set_window_icon(GLFWwindow* window) {
 #endif
 }
 
-void draw_phi_logo(ImDrawList* dl, ImVec2 center, float radius, ImU32 color, float thickness) {
-    dl->AddCircle(center, radius, color, 0, thickness);
-    const float stem = radius * 0.88f;
-    dl->AddLine({center.x, center.y - stem}, {center.x, center.y + stem}, color, thickness);
+void draw_logo(ImDrawList* dl, ImVec2 center, float width, ImU32 color) {
+    const float unit = width / logo_width;
+    // Each ring is left open where the other passes in front of it.
+    auto crossing = [](float distance) {
+        return std::acos((1 + 4 * ring_offset * ring_offset - distance * distance) / (4 * ring_offset));
+    };
+    constexpr float clear = ring_stroke / 2 + ring_gap, pi = 3.14159265f;
+    const float near = crossing(1 - clear), far = crossing(1 + clear);
+    for (int side : {-1, 1}) {
+        const float turn = side < 0 ? 0 : pi;
+        dl->PathArcTo({center.x + side * ring_offset * unit, center.y}, unit, turn - near, turn + 2 * pi - far, 48);
+        dl->PathStroke(color, 0, ring_stroke * unit);
+    }
 }
 
 fs::path AppSettings::config_dir() {
@@ -231,8 +237,11 @@ fs::path AppSettings::config_dir() {
 #endif
 }
 
-fs::path AppSettings::user_presets_dir() { return config_dir() / "presets"; }
-fs::path AppSettings::settings_path() { return config_dir() / "settings.json"; }
+static fs::path data_dir() {
+    return AppSettings::profile_dir.empty() ? AppSettings::config_dir() : AppSettings::profile_dir;
+}
+fs::path AppSettings::user_presets_dir() { return data_dir() / "presets"; }
+fs::path AppSettings::settings_path() { return data_dir() / "settings.json"; }
 
 void AppSettings::ensure_dirs() const {
     fs::create_directories(config_dir());
@@ -245,13 +254,17 @@ void AppSettings::load() {
     if (!in) return;
     try {
         const auto j = nlohmann::json::parse(in);
-        if (j.contains("filter_probs")) filter_probs = j["filter_probs"].get<bool>();
+        if (j.contains("show_zero_states")) show_zero_states = j["show_zero_states"].get<bool>();
+        if (j.contains("show_amplitudes")) show_amplitudes = j["show_amplitudes"].get<bool>();
         if (j.contains("auto_run_on_edit")) auto_run_on_edit = j["auto_run_on_edit"].get<bool>();
         if (j.contains("collapse_on_measure")) collapse_on_measure = j["collapse_on_measure"].get<bool>();
+        if (j.contains("gate_error")) gate_error = std::clamp(j["gate_error"].get<double>(), 0.0, 0.2);
         if (j.contains("initial_state")) initial_state = std::clamp(j["initial_state"].get<int>(), 0, 2);
         if (j.contains("shot_count")) shot_count = std::clamp(j["shot_count"].get<int>(), 1, 100000);
+        if (j.contains("light_mode")) light_mode = j["light_mode"].get<bool>();
         if (j.contains("window_width")) window_width = std::clamp(j["window_width"].get<int>(), 640, 4096);
         if (j.contains("window_height")) window_height = std::clamp(j["window_height"].get<int>(), 480, 4096);
+        if (j.contains("python_path")) python_path = j["python_path"].get<std::string>();
         if (j.contains("recent_files")) {
             recent_files.clear();
             for (const auto& entry : j["recent_files"]) {
@@ -267,13 +280,17 @@ void AppSettings::save() const {
     ensure_dirs();
     nlohmann::json j;
     j["version"] = 1;
-    j["filter_probs"] = filter_probs;
+    j["show_zero_states"] = show_zero_states;
+    j["show_amplitudes"] = show_amplitudes;
     j["auto_run_on_edit"] = auto_run_on_edit;
     j["collapse_on_measure"] = collapse_on_measure;
+    j["gate_error"] = gate_error;
     j["initial_state"] = initial_state;
     j["shot_count"] = shot_count;
+    j["light_mode"] = light_mode;
     j["window_width"] = window_width;
     j["window_height"] = window_height;
+    j["python_path"] = python_path;
     j["recent_files"] = recent_files;
     std::ofstream out(settings_path());
     if (out) out << j.dump(2);
@@ -284,6 +301,12 @@ void AppSettings::add_recent_file(const std::string& path) {
     recent_files.erase(std::remove(recent_files.begin(), recent_files.end(), path), recent_files.end());
     recent_files.insert(recent_files.begin(), path);
     if (recent_files.size() > 10) recent_files.resize(10);
+}
+
+void set_window_appearance([[maybe_unused]] bool light) {
+#ifdef __APPLE__
+    mac_set_appearance(light);
+#endif
 }
 
 void open_external_url(const char* url) {
@@ -537,7 +560,7 @@ std::vector<std::uint8_t> render_circuit_rgba(const qsim::Circuit& circuit, int 
             const int x = ox + kPngLabelW + c * kPngCellW;
             png_inset(img, out_w, out_h, x, row_y, x + kPngCellW, row_y + kPngCellH, png_white());
             const auto op = circuit.op_at(q, c);
-            if (!op || op->kind == qsim::GateKind::Barrier) continue;
+            if (!op || op->kind == qsim::GateKind::Barrier || op->if_mask >> q & 1) continue;
             const int cx = x + kPngCellW / 2;
             const int cy = row_y + kPngCellH / 2;
             switch (op->kind) {
@@ -565,6 +588,15 @@ std::vector<std::uint8_t> render_circuit_rgba(const qsim::Circuit& circuit, int 
         if (op.column < 0 || op.column >= cols) continue;
         const int cx = ox + kPngLabelW + op.column * kPngCellW + kPngCellW / 2;
         auto row_cy = [&](int q) { return oy + kPngHeaderH + q * kPngCellH + kPngCellH / 2; };
+        for (int q = 0; op.if_mask >> q; ++q) {
+            if (!(op.if_mask >> q & 1)) continue;
+            const auto wires = qsim::gate_wires(op);
+            const auto [low, high] = std::minmax_element(wires.begin(), wires.end());
+            const int from = row_cy(q), to = q < *low ? row_cy(*low) - 11 : row_cy(*high) + 11;
+            for (int side : {-2, 2}) png_line(img, out_w, out_h, cx + side, from, cx + side, to, png_black());
+            png_circle(img, out_w, out_h, cx, from, 5, png_black());
+            if (!(op.if_ones >> q & 1)) png_circle(img, out_w, out_h, cx, from, 3, png_white());
+        }
         switch (op.kind) {
             case qsim::GateKind::CNOT:
                 png_cnot(img, out_w, out_h, cx, row_cy(op.qubit), row_cy(op.qubit2));

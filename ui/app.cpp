@@ -1,4 +1,9 @@
+#include "account.hpp"
 #include "app.hpp"
+#include "examples.hpp"
+#include "gate_art.hpp"
+#include "guide.hpp"
+#include "theme.hpp"
 #include "util.hpp"
 #include "workbench.hpp"
 #include "imgui.h"
@@ -12,6 +17,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <csignal>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -30,24 +36,24 @@ bool column_has_gate(const qsim::Circuit& circuit, int column, std::initializer_
 const char* preset_label(const std::string& stem) {
     if (stem == "entangled_trio") return "Entangled trio";
     if (stem == "interference") return "Interference";
-    if (stem == "bell_phi_plus") return "Bell |Phi+>";
+    if (stem == "bell_phi_plus") return "Bell pair";
     if (stem == "superposition") return "Superposition";
     if (stem == "phase_kick") return "Phase kick";
-    if (stem == "swap_test") return "SWAP test";
-    if (stem == "entangle_y") return "Entangle + Y";
-    if (stem == "ghz_3") return "GHZ (3q)";
+    if (stem == "swap_test") return "Swap";
+    if (stem == "entangle_y") return "Bell pair with Y";
+    if (stem == "ghz_3") return "GHZ state";
     if (stem == "teleportation") return "Teleportation";
     if (stem == "deutsch_jozsa") return "Deutsch-Jozsa";
-    if (stem == "qft_3") return "QFT (3q)";
-    if (stem == "grover_2") return "Grover |11>";
+    if (stem == "qft_3") return "Quantum Fourier transform";
+    if (stem == "grover_2") return "Grover search";
     if (stem == "bernstein_vazirani") return "Bernstein-Vazirani";
     if (stem == "superdense_coding") return "Superdense coding";
-    if (stem == "vqc_demo") return "VQC demo";
-    if (stem == "vqe_xx_zz") return "VQE (XX+ZZ)";
-    if (stem == "vqe_h2_molecule") return "VQE (H2 Molecule)";
-    if (stem == "vqe_ising_model") return "VQE (Ising Model)";
-    if (stem == "qaoa_maxcut_triangle") return "QAOA (Triangle)";
-    if (stem == "qaoa_maxcut_4cycle") return "QAOA (4-Cycle)";
+    if (stem == "vqc_demo") return "Trainable circuit";
+    if (stem == "vqe_xx_zz") return "VQE: XX + ZZ";
+    if (stem == "vqe_h2_molecule") return "VQE: hydrogen";
+    if (stem == "vqe_ising_model") return "VQE: Ising model";
+    if (stem == "qaoa_maxcut_triangle") return "QAOA: triangle";
+    if (stem == "qaoa_maxcut_4cycle") return "QAOA: square";
     return stem.c_str();
 }
 
@@ -99,7 +105,7 @@ void draw_gate_cheat_sheet(const AppState& app) {
 
                 ImGui::TableNextRow();
                 ImGui::TableSetColumnIndex(0);
-                ImGui::Text("%s", info.symbol);
+                ImGui::TextUnformatted(art::label(kind));
                 ImGui::TableSetColumnIndex(1);
                 ImGui::TextWrapped("%s", qsim::gate_matrix_display(kind, p1, p2, p3).c_str());
                 ImGui::TableSetColumnIndex(2);
@@ -117,7 +123,7 @@ void draw_about_modal(AppState& app) {
     if (ImGui::BeginPopupModal("About QForge", &app.show_about, ImGuiWindowFlags_AlwaysAutoResize)) {
         const ImVec2 logo_center = {ImGui::GetCursorScreenPos().x + 28.0f,
                                     ImGui::GetCursorScreenPos().y + 28.0f};
-        draw_phi_logo(ImGui::GetWindowDrawList(), logo_center, 22.0f, IM_COL32(82, 233, 193, 255), 2.5f);
+        draw_logo(ImGui::GetWindowDrawList(), logo_center, 50, theme::ink);
         ImGui::Dummy(ImVec2(56.0f, 56.0f));
         ImGui::SameLine();
         ImGui::BeginGroup();
@@ -134,69 +140,15 @@ void draw_about_modal(AppState& app) {
             "Engine: C++20 state-vector simulator. UI: Dear ImGui.");
         ImGui::Separator();
         ImGui::TextUnformatted("Links");
-        if (ImGui::Button("QCIT on YouTube")) {
-            open_external_url("https://www.youtube.com/@QCIT");
-        }
+        if (ImGui::Button("Portfolio")) open_external_url("https://meharal.me");
         ImGui::SameLine();
-        if (ImGui::Button("Portfolio (meharali.dev)")) {
-            open_external_url("https://meharali.dev");
-        }
+        if (ImGui::Button("GitHub")) open_external_url("https://github.com/92meharali");
+        ImGui::SameLine();
+        if (ImGui::Button("LinkedIn")) open_external_url("https://www.linkedin.com/in/mehar-ali-90b974210");
+        ImGui::SameLine();
+        if (ImGui::Button("QCIT on YouTube")) open_external_url("https://www.youtube.com/@QCIT");
         ImGui::Spacing();
         if (ImGui::Button("Close", ImVec2(120, 0))) app.show_about = false;
-        ImGui::EndPopup();
-    }
-}
-
-void draw_preset_browser(AppState& app) {
-    static std::vector<PresetEntry> presets;
-    static ImGuiTextFilter search;
-    if (app.show_preset_browser && !ImGui::IsPopupOpen("Preset Browser")) {
-        presets = app.list_all_presets();
-        search.Clear();
-        ImGui::OpenPopup("Preset Browser");
-    }
-    ImGui::SetNextWindowSize({728, 490}, ImGuiCond_Appearing);
-    if (ImGui::BeginPopupModal("Preset Browser", &app.show_preset_browser)) {
-        static int category_filter = 0;
-        const char* filters[] = {"All", "Basics", "Algorithms", "Advanced", "Research", "User"};
-        ImGui::SetNextItemWidth(150.0f);
-        ImGui::Combo("Category", &category_filter, filters, IM_ARRAYSIZE(filters));
-        ImGui::SameLine();
-        search.Draw("Search", 295);
-        if (ImGui::BeginTable(
-                "presets", 4,
-                ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingStretchSame,
-                ImVec2(-1, -42))) {
-            ImGui::TableSetupScrollFreeze(0, 1);
-            ImGui::TableSetupColumn("Category", ImGuiTableColumnFlags_WidthFixed, 84);
-            ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthFixed, 148);
-            ImGui::TableSetupColumn("Description", ImGuiTableColumnFlags_WidthStretch);
-            ImGui::TableSetupColumn("Open", ImGuiTableColumnFlags_WidthFixed, 58);
-            ImGui::TableHeadersRow();
-            for (const auto& pe : presets) {
-                if (category_filter > 0 && pe.category != filters[category_filter]) continue;
-                if (!search.PassFilter(
-                        (pe.name + " " + preset_label(pe.name) + " " + pe.description).c_str()))
-                    continue;
-                ImGui::TableNextRow();
-                ImGui::TableSetColumnIndex(0);
-                ImGui::TextUnformatted(pe.category.c_str());
-                ImGui::TableSetColumnIndex(1);
-                ImGui::TextWrapped("%s%s", preset_label(pe.name), pe.user_preset ? " (user)" : "");
-                ImGui::TableSetColumnIndex(2);
-                ImGui::TextWrapped("%s",
-                                   pe.description.empty() ? "(no description)" : pe.description.c_str());
-                ImGui::TableSetColumnIndex(3);
-                ImGui::PushID(pe.path.c_str());
-                if (ImGui::Button("Load")) {
-                    app.try_load_circuit_file(pe.path);
-                    app.show_preset_browser = false;
-                }
-                ImGui::PopID();
-            }
-            ImGui::EndTable();
-        }
-        if (ImGui::Button("Close", ImVec2(120, 0))) app.show_preset_browser = false;
         ImGui::EndPopup();
     }
 }
@@ -214,7 +166,7 @@ void draw_save_preset_modal(AppState& app) {
         ImGui::InputText("Name", app.save_preset_name_buf.data(), app.save_preset_name_buf.size());
         ImGui::InputTextMultiline("Description", app.save_preset_desc_buf.data(),
                                   app.save_preset_desc_buf.size(), ImVec2(400, 80));
-        ImGui::TextDisabled("Saved to ~/.config/quantum-lab/presets/");
+        ImGui::TextDisabled("Also listed in My Circuits.");
         if (ImGui::Button("Save", ImVec2(100, 0))) {
             app.save_user_preset(app.save_preset_name_buf.data(), app.save_preset_desc_buf.data());
             app.show_save_preset = false;
@@ -254,57 +206,49 @@ void draw_import_modal(AppState& app) {
     if (!open) app.import_dialog = ImportDialog::None;
 }
 
-void draw_file_menu(AppState& app, GLFWwindow* window) {
-    if (ImGui::BeginMenu("File")) {
-        if (ImGui::MenuItem("New circuit")) app.replace_circuit({}, "Untitled");
-        if (ImGui::MenuItem("Import JSON...")) app.import_dialog = ImportDialog::Json;
-        if (ImGui::MenuItem("Import QASM...")) app.import_dialog = ImportDialog::Qasm;
-        if (ImGui::MenuItem("Export JSON...")) {
-            if (auto path = native_save_file_dialog("Export Circuit JSON", "circuit_export.json")) {
-                app.export_json(*path);
+}  // namespace
+
+void draw_app_menu(AppState& app, GLFWwindow* window) {
+    if (ImGui::BeginMenu("Open")) {
+        if (ImGui::MenuItem("Circuit file (JSON)...")) app.import_dialog = ImportDialog::Json;
+        if (ImGui::MenuItem("OpenQASM...")) app.import_dialog = ImportDialog::Qasm;
+        ImGui::EndMenu();
+    }
+    if (ImGui::BeginMenu("Open recent", !app.settings.recent_files.empty())) {
+        for (const auto& path : std::vector<std::string>(app.settings.recent_files)) {
+            ImGui::PushID(path.c_str());
+            if (ImGui::MenuItem(std::filesystem::path(path).filename().string().c_str())) {
+                if (std::filesystem::path(path).extension() == ".qasm")
+                    app.try_import_qasm(path);
+                else
+                    app.try_load_circuit_file(path);
             }
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", path.c_str());
+            ImGui::PopID();
         }
-        if (ImGui::MenuItem("Export QASM...")) {
+        ImGui::EndMenu();
+    }
+    if (ImGui::MenuItem("My circuits...")) open_my_circuits(app);
+    ImGui::Separator();
+    if (ImGui::BeginMenu("Export")) {
+        if (ImGui::MenuItem("Circuit file (JSON)...")) {
+            if (auto path = native_save_file_dialog("Export Circuit JSON", "circuit_export.json")) app.export_json(*path);
+        }
+        if (ImGui::MenuItem("OpenQASM...")) {
             if (auto path = native_save_qasm_dialog()) app.export_qasm(*path);
         }
-        if (ImGui::MenuItem("Export PNG...")) {
+        if (ImGui::MenuItem("Image (PNG)...")) {
             if (auto path = native_save_png_dialog()) app.export_circuit_png(*path);
         }
-        if (ImGui::MenuItem("Copy QASM")) app.copy_qasm_to_clipboard(window);
-        if (ImGui::MenuItem("Save as Preset...")) app.show_save_preset = true;
-        if (ImGui::MenuItem("Preset Browser...")) app.show_preset_browser = true;
-        ImGui::Separator();
-        if (ImGui::BeginMenu("Recent Files")) {
-            if (app.settings.recent_files.empty()) {
-                ImGui::MenuItem("(none)", nullptr, false, false);
-            } else {
-                for (const auto path : std::vector<std::string>(app.settings.recent_files)) {
-                    const auto filename = std::filesystem::path(path).filename().string();
-                    if (ImGui::MenuItem(filename.c_str())) {
-                        if (std::filesystem::path(path).extension() == ".qasm")
-                            app.try_import_qasm(path);
-                        else
-                            app.try_load_circuit_file(path);
-                    }
-                    if (ImGui::IsItemHovered()) {
-                        ImGui::BeginTooltip();
-                        ImGui::TextUnformatted(path.c_str());
-                        ImGui::EndTooltip();
-                    }
-                }
-            }
-            ImGui::EndMenu();
-        }
         ImGui::EndMenu();
     }
-    if (ImGui::BeginMenu("Help")) {
-        if (ImGui::MenuItem("Gate reference")) app.show_gate_help = true;
-        if (ImGui::MenuItem("About")) app.show_about = true;
-        ImGui::EndMenu();
-    }
+    if (ImGui::MenuItem("Copy as QASM")) app.copy_qasm_to_clipboard(window);
+    if (ImGui::MenuItem("Save as preset...")) app.show_save_preset = true;
+    ImGui::Separator();
+    if (ImGui::MenuItem("Gate reference")) app.show_gate_help = true;
+    if (ImGui::MenuItem("Gemini key...")) app.show_guide_key = true;
+    if (ImGui::MenuItem("About QForge")) app.show_about = true;
 }
-
-}  // namespace
 
 void app_init(AppState& app, const std::string& presets_dir) {
     setup_workbench();
@@ -312,6 +256,7 @@ void app_init(AppState& app, const std::string& presets_dir) {
     app.settings.load();
     app.apply_settings();
     app.settings.ensure_dirs();
+    load_code(app);
     app.circuit.num_qubits = 2;
     app.simulator = qsim::Simulator(2);
     app.sync_simulator();
@@ -319,12 +264,13 @@ void app_init(AppState& app, const std::string& presets_dir) {
     app.init_qaoa();
     if (std::filesystem::exists(std::filesystem::path(presets_dir) / "entangled_trio.json"))
         app.load_example("entangled_trio");
+    app.status_message = "New here? Click the wizard to walk through this circuit.";
 }
 
 void AppState::apply_settings() {
-    filter_probs = settings.filter_probs;
     auto_run_on_edit = settings.auto_run_on_edit;
     collapse_on_measure = settings.collapse_on_measure;
+    gate_error = std::clamp(settings.gate_error, 0.0, 0.2);
     shot_count = std::clamp(settings.shot_count, 1, 100000);
     settings.shot_count = shot_count;
     const int preset = std::clamp(settings.initial_state, 0, 2);
@@ -332,35 +278,32 @@ void AppState::apply_settings() {
 }
 
 void AppState::persist_settings(int window_w, int window_h) {
-    settings.filter_probs = filter_probs;
+    stop_guide();
     settings.auto_run_on_edit = auto_run_on_edit;
     settings.collapse_on_measure = collapse_on_measure;
+    settings.gate_error = gate_error;
     settings.initial_state = static_cast<int>(initial_state);
     settings.shot_count = shot_count;
     settings.window_width = window_w;
     settings.window_height = window_h;
     settings.save();
+    save_code(*this);
 }
 
-void app_shutdown(AppState& app, int window_w, int window_h) { app.persist_settings(window_w, window_h); }
+void app_shutdown(AppState& app, int window_w, int window_h) {
+    stop_code(app);
+    app.persist_settings(window_w, window_h);
+}
 
 int AppState::time_columns() const { return std::max(min_time_columns, circuit.num_columns() + 2); }
 
 std::string AppState::pending_message() const {
-    if (eraser_mode) return "ERASE mode - click a cell to remove its gate.";
-    if (selected_gate == qsim::GateKind::CCX) {
-        if (!pending_qubit.has_value()) return "CCX: click first control qubit.";
-        if (!pending_qubit2.has_value()) return "CCX: click second control qubit.";
-        return "CCX: click target qubit.";
-    }
+    if (eraser_mode) return "Click a gate to erase it.";
     const auto& info = qsim::gate_info(selected_gate);
-    if (info.num_qubits == 2 && !pending_qubit.has_value()) {
-        return std::string(info.name) + ": click control qubit, then target.";
-    }
-    if (info.num_qubits == 2 && pending_qubit.has_value()) {
-        return std::string(info.name) + ": click target qubit.";
-    }
-    return std::string("Selected ") + info.name + " - click a circuit cell.";
+    if (info.num_qubits == 1) return {};
+    if (selected_gate == qsim::GateKind::SWAP) return pending_qubit ? "Now the second qubit." : "Click the first qubit.";
+    if (info.num_qubits == 3 && pending_qubit && !pending_qubit2) return "Now the second control.";
+    return pending_qubit ? "Now the target." : "Click the control.";
 }
 
 void AppState::cancel_placement() {
@@ -374,12 +317,49 @@ void AppState::seek(int step) {
     while (simulator.current_step() > step) simulator.step_back();
     while (simulator.current_step() < step) simulator.step_forward();
     shot_histogram.clear();
-    status_message = "Viewing step " + std::to_string(step) + ".";
 }
 
 void AppState::commit_edit() {
+    leave_guide();
+    if (const auto problem = qsim::condition_problem(circuit); !problem.empty()) {
+        circuit = simulator.circuit();
+        cancel_placement();
+        status_message = problem;
+        return;
+    }
     simulator.push_history(circuit);
     sync_simulator();
+}
+
+void AppState::set_block(int block, bool open) {
+    circuit.blocks[block].open = open;
+    circuit = qsim::packed(std::move(circuit));
+    commit_edit();
+    if (!open && circuit.blocks[block].open) status_message = "Another gate sits inside this block, so it can't close.";
+}
+
+void AppState::move_knob(int knob, double value) {
+    const double old = circuit.knobs[knob].value;
+    const int step = simulator.at_end() ? 1 << 30 : simulator.current_step();
+    leave_guide();
+    try {
+        circuit.knobs[knob].value = value;
+        qsim::apply_knobs(circuit);
+    } catch (const std::exception& problem) {
+        circuit.knobs[knob].value = old;
+        qsim::apply_knobs(circuit);
+        status_message = problem.what();
+    }
+    sync_simulator();
+    seek(step);
+}
+
+void AppState::keep_knobs(const qsim::Circuit& before) {
+    const int step = simulator.at_end() ? 1 << 30 : simulator.current_step();
+    simulator.load_circuit(before);
+    simulator.push_history(circuit);
+    sync_simulator();
+    seek(step);
 }
 
 void AppState::sync_simulator() {
@@ -391,6 +371,8 @@ void AppState::sync_simulator() {
     try {
         simulator.set_initial_state(initial_state);
         simulator.set_collapse_on_measure(collapse_on_measure);
+        simulator.set_noise(gate_error);
+        simulator.set_noise_seed(static_cast<std::uint32_t>(seed));
         simulator.load_circuit(circuit);
         if (auto_run_on_edit) {
             simulator.run_all();
@@ -404,29 +386,31 @@ void AppState::sync_simulator() {
 void AppState::run_shots() {
     shot_histogram =
         fixed_seed ? simulator.sample_shots(shot_count, seed) : simulator.sample_shots(shot_count);
-    status_message = "Sampled the displayed state at step " + std::to_string(simulator.current_step()) + ".";
 }
 
 void AppState::set_num_qubits(int n) {
-    n = std::clamp(n, 2, 12);
+    n = std::clamp(n, 2, qsim::kMaxQubits);
     if (n == circuit.num_qubits) return;
     circuit.num_qubits = n;
+    const auto before = circuit.ops.size();
     circuit.ops.erase(std::remove_if(circuit.ops.begin(), circuit.ops.end(),
                                      [n](const qsim::CircuitOp& op) {
                                          auto spans = [&](int q) { return q >= 0 && q < n; };
-                                         if (!spans(op.qubit)) return true;
+                                         if (!spans(op.qubit) || op.if_mask >> n) return true;
                                          if (op.qubit2 >= 0 && !spans(op.qubit2)) return true;
                                          if (op.qubit3 >= 0 && !spans(op.qubit3)) return true;
                                          return false;
                                      }),
                       circuit.ops.end());
     commit_edit();
-    status_message = "Qubits set to " + std::to_string(n) + ".";
+    if (circuit.ops.size() < before) status_message = "Gates on the removed qubits were deleted. Undo restores them.";
 }
 
-void AppState::replace_circuit(qsim::Circuit next, const std::string& name, const std::string& description) {
-    if (next.num_qubits < 2 || next.num_qubits > 12)
-        throw std::invalid_argument("Editor supports 2 to 12 qubits");
+void AppState::replace_circuit(qsim::Circuit next, const std::string& name, const std::string& description,
+                               bool undoable) {
+    if (next.num_qubits < 2 || next.num_qubits > qsim::kMaxQubits)
+        throw std::invalid_argument("Editor supports 2 to 20 qubits");
+    if (const auto problem = qsim::condition_problem(next); !problem.empty()) throw std::invalid_argument(problem);
     int id = 1;
     for (auto& op : next.ops) {
         op.id = id++;
@@ -439,6 +423,8 @@ void AppState::replace_circuit(qsim::Circuit next, const std::string& name, cons
             (n == 3 && (!valid(op.qubit3) || op.qubit == op.qubit3 || op.qubit2 == op.qubit3)))
             throw std::invalid_argument("Invalid gate wires");
     }
+    leave_guide();
+    guide = {};
     next_op_id = id;
     circuit = std::move(next);
     circuit_name = name;
@@ -448,27 +434,32 @@ void AppState::replace_circuit(qsim::Circuit next, const std::string& name, cons
     analysis_tab = 0;
     eraser_mode = false;
     current_tab = AppTab::CircuitEditor;
-    simulator.clear_history();
+    undoable ? simulator.push_history(circuit) : simulator.clear_history();
     sync_simulator();
-    status_message = "Click an empty cell to add a gate. Click a gate to inspect it or right-click to erase.";
 }
 
 void AppState::load_example(const std::string& stem) {
     try {
         auto doc = qsim::load_circuit_file((std::filesystem::path(presets_dir) / (stem + ".json")).string());
         replace_circuit(std::move(doc.circuit), preset_label(stem), doc.description);
+        guide = std::move(doc.guide);
+        guide_circuit = qsim::circuit_to_json(circuit);
     } catch (const std::exception& e) {
         status_message = e.what();
     }
 }
 
 bool AppState::try_load_circuit_file(const std::string& path) {
+    const bool guided = guide_stage >= 0;
     try {
         auto doc = qsim::load_circuit_file(path);
         replace_circuit(std::move(doc.circuit), preset_label(std::filesystem::path(path).stem().string()),
                         doc.description);
+        guide = std::move(doc.guide);
+        guide_circuit = qsim::circuit_to_json(circuit);
         current_file_path = path;
         settings.add_recent_file(path);
+        if (guided) start_guide();  // the switch stays on for the next circuit
         return true;
     } catch (const std::exception& ex) {
         status_message = std::string("Load error: ") + ex.what();
@@ -493,10 +484,12 @@ bool AppState::try_import_qasm(const std::string& path) {
         status_message = "Import path is empty.";
         return false;
     }
+    const bool guided = guide_stage >= 0;
     try {
         replace_circuit(qsim::load_qasm_file(path), std::filesystem::path(path).stem().string());
         current_file_path = path;
         settings.add_recent_file(path);
+        if (guided) start_guide();
         return true;
     } catch (const std::exception& ex) {
         status_message = std::string("QASM import error: ") + ex.what();
@@ -529,7 +522,14 @@ bool AppState::export_circuit_png(const std::string& path) {
         status_message = "Circuit too wide to export as PNG. Use JSON or QASM.";
         return false;
     }
-    const auto rgba = render_circuit_rgba(circuit, min_time_columns, w, h);
+    // Pictures show every gate, so all blocks are open.
+    auto flat = circuit;
+    if (!flat.blocks.empty()) {
+        for (auto& op : flat.ops) op.block = -1;
+        flat.blocks.clear();
+        flat = qsim::packed(std::move(flat));
+    }
+    const auto rgba = render_circuit_rgba(flat, min_time_columns, w, h);
     if (!write_png_file(out_path, w, h, rgba)) {
         status_message = "PNG export failed.";
         return false;
@@ -540,7 +540,13 @@ bool AppState::export_circuit_png(const std::string& path) {
 
 void AppState::copy_qasm_to_clipboard(GLFWwindow* window) {
     if (!window) return;
-    const std::string qasm = qsim::circuit_to_qasm(circuit);
+    std::string qasm;
+    try {
+        qasm = qsim::circuit_to_qasm(circuit);
+    } catch (const std::exception& problem) {
+        status_message = problem.what();
+        return;
+    }
     glfwSetClipboardString(window, qasm.c_str());
     const int omitted = qsim::count_unsupported_qasm_gates(circuit);
     status_message = "Copied OpenQASM to clipboard.";
@@ -549,11 +555,7 @@ void AppState::copy_qasm_to_clipboard(GLFWwindow* window) {
     }
 }
 
-void AppState::save_user_preset(const std::string& name, const std::string& description) {
-    if (name.empty()) {
-        status_message = "Preset name required.";
-        return;
-    }
+std::filesystem::path user_preset_path(const std::string& name) {
     std::string safe_name;
     for (char c : name) {
         if (std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == '-') {
@@ -563,14 +565,21 @@ void AppState::save_user_preset(const std::string& name, const std::string& desc
         }
     }
     if (safe_name.empty()) safe_name = "preset";
+    return AppSettings::user_presets_dir() / (safe_name + ".json");
+}
 
-    const auto path = AppSettings::user_presets_dir() / (safe_name + ".json");
+void AppState::save_user_preset(const std::string& name, const std::string& description) {
+    if (name.empty()) {
+        status_message = "Preset name required.";
+        return;
+    }
+    const auto path = user_preset_path(name);
     try {
         settings.ensure_dirs();
         qsim::save_circuit_file(path.string(), circuit, description, "User");
         circuit_description = description;
         settings.add_recent_file(path.string());
-        status_message = "Saved user preset: " + safe_name;
+        status_message = "Saved " + name + ".";
     } catch (const std::exception& ex) {
         status_message = std::string("Save preset failed: ") + ex.what();
     }
@@ -591,11 +600,14 @@ std::vector<PresetEntry> AppState::list_all_presets() const {
                 auto doc = qsim::load_circuit_file(pe.path);
                 pe.description = doc.description;
                 pe.category = doc.category;
+                pe.circuit = std::move(doc.circuit);
             } catch (const std::exception&) {
                 continue;
             }
             if (pe.category.empty()) pe.category = user ? "User" : "Uncategorized";
             pe.user_preset = user;
+            pe.title = preset_label(pe.name);
+            if (user) std::replace(pe.title.begin(), pe.title.end(), '_', ' ');
             entries.push_back(std::move(pe));
         }
     };
@@ -622,7 +634,7 @@ int AppState::place_gate(int qubit, int column) {
         }
         if (!pending_qubit.has_value()) {
             if (column_has_gate(circuit, column, {qubit})) {
-                status_message = "Cell already occupied.";
+                status_message = "There is already a gate there.";
                 return -1;
             }
             pending_qubit = qubit;
@@ -634,15 +646,15 @@ int AppState::place_gate(int qubit, int column) {
         if (!pending_qubit2.has_value()) {
             const int col = pending_column.value_or(column);
             if (column != col) {
-                status_message = "CCX: use the same time column for all three clicks.";
+                status_message = "Stay in the same column.";
                 return -1;
             }
             if (column_has_gate(circuit, col, {qubit})) {
-                status_message = "Cell already occupied.";
+                status_message = "There is already a gate there.";
                 return -1;
             }
             if (qubit == *pending_qubit) {
-                status_message = "CCX: controls must differ.";
+                status_message = "Pick two different controls.";
                 return -1;
             }
             pending_qubit2 = qubit;
@@ -651,7 +663,7 @@ int AppState::place_gate(int qubit, int column) {
         }
         const int col = pending_column.value_or(column);
         if (column != col) {
-            status_message = "CCX: use the same time column for all three clicks.";
+            status_message = "Stay in the same column.";
             return -1;
         }
         const int c1 = *pending_qubit;
@@ -660,11 +672,11 @@ int AppState::place_gate(int qubit, int column) {
             pending_qubit.reset();
             pending_qubit2.reset();
             pending_column.reset();
-            status_message = "CCX: all three qubits must differ.";
+            status_message = "Pick three different qubits.";
             return -1;
         }
         if (column_has_gate(circuit, col, {c1, c2, qubit})) {
-            status_message = "Cell already occupied.";
+            status_message = "There is already a gate there.";
             return -1;
         }
         qsim::CircuitOp op{qsim::GateKind::CCX, col, c1, c2, qubit, 0.0, 0.0, 0.0, next_op_id++};
@@ -673,7 +685,6 @@ int AppState::place_gate(int qubit, int column) {
         pending_column.reset();
         circuit.add_op(op);
         commit_edit();
-        status_message = "Placed CCX.";
         return op.id;
     }
 
@@ -681,7 +692,7 @@ int AppState::place_gate(int qubit, int column) {
     if (info.num_qubits == 2) {
         if (!pending_qubit.has_value()) {
             if (column_has_gate(circuit, column, {qubit})) {
-                status_message = "Cell already occupied.";
+                status_message = "There is already a gate there.";
                 return -1;
             }
             pending_qubit = qubit;
@@ -693,33 +704,28 @@ int AppState::place_gate(int qubit, int column) {
         const int q0 = *pending_qubit;
         const int col = pending_column.value_or(column);
         if (column != col) {
-            status_message = "Use the same time column for control and target.";
+            status_message = "Stay in the same column.";
             return -1;
         }
         const qsim::GateKind gate = pending_gate;
         pending_qubit.reset();
         pending_column.reset();
-        if (gate == qsim::GateKind::SWAP && q0 == qubit) {
-            status_message = "SWAP: control and target must differ.";
-            return -1;
-        }
         if (q0 == qubit) {
-            status_message = "Control and target must differ.";
+            status_message = "Pick two different qubits.";
             return -1;
         }
         if (column_has_gate(circuit, col, {q0, qubit})) {
-            status_message = "Cell already occupied.";
+            status_message = "There is already a gate there.";
             return -1;
         }
         qsim::CircuitOp op{gate, col, q0, qubit, -1, info.is_parametric ? rotation_param : 0.0, 0.0, 0.0, next_op_id++};
         circuit.add_op(op);
         commit_edit();
-        status_message = "Placed " + std::string(qsim::gate_info(gate).name) + ".";
         return op.id;
     }
 
     if (circuit.op_at(qubit, column)) {
-        status_message = "Cell already occupied.";
+        status_message = "There is already a gate there.";
         return -1;
     }
     qsim::CircuitOp op{selected_gate,
@@ -733,16 +739,17 @@ int AppState::place_gate(int qubit, int column) {
                        next_op_id++};
     circuit.add_op(op);
     commit_edit();
-    status_message = "Placed " + std::string(info.name) + ".";
     return op.id;
 }
 
 void AppState::erase_at(int qubit, int column) {
     const auto existing = circuit.op_at(qubit, column);
     if (!existing) return;
-    circuit.remove_op(existing->id);
+    if (const int block = circuit.closed_block(*existing); block >= 0)
+        std::erase_if(circuit.ops, [&](const auto& op) { return circuit.inside(op, block); });
+    else
+        circuit.remove_op(existing->id);
     commit_edit();
-    status_message = "Gate erased.";
 }
 
 void AppState::undo() {
@@ -750,7 +757,6 @@ void AppState::undo() {
     if (simulator.undo(c)) {
         circuit = c;
         sync_simulator();
-        status_message = "Undo.";
     }
 }
 
@@ -759,21 +765,21 @@ void AppState::redo() {
     if (simulator.redo(c)) {
         circuit = c;
         sync_simulator();
-        status_message = "Redo.";
     }
 }
 
 void app_frame(AppState& app, GLFWwindow* window) {
+    if (theme::light != app.settings.light_mode) set_theme(app.settings.light_mode);
     const auto* vp = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(vp->WorkPos);
     ImGui::SetNextWindowSize(vp->WorkSize);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0);
     ImGui::Begin("##main", nullptr,
-                 ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_MenuBar |
-                     ImGuiWindowFlags_NoSavedSettings);
-    if (ImGui::BeginMenuBar()) {
-        draw_file_menu(app, window);
-        ImGui::EndMenuBar();
-    }
+                 ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);
+    ImGui::PopStyleVar(4);
     if (app.vqe_auto_running && app.vqe_session && !app.vqe_session->is_converged()) app.vqe_session->step();
     if (app.qaoa_auto_running && app.qaoa_session && !app.qaoa_session->is_converged())
         app.qaoa_session->step();
@@ -781,9 +787,13 @@ void app_frame(AppState& app, GLFWwindow* window) {
     if (app.vqe_session && app.vqe_session->is_converged()) app.vqe_auto_running = false;
     if (app.qaoa_session && app.qaoa_session->is_converged()) app.qaoa_auto_running = false;
 
+    app.check_guide();
+    check_code(app);
     draw_workbench(app, window);
+    draw_guide_key(app);
+    draw_account(app);
     draw_about_modal(app);
-    draw_preset_browser(app);
+    draw_examples(app);
     draw_save_preset_modal(app);
     draw_import_modal(app);
     if (app.show_gate_help) ImGui::OpenPopup("Gate reference");
@@ -805,6 +815,9 @@ int run_app(int argc, char** argv) {
         return export_app_icon_png(argv[2], size) ? 0 : 1;
     }
 
+#ifndef _WIN32
+    std::signal(SIGPIPE, SIG_IGN);  // a missing curl must not end the app
+#endif
     glfwSetErrorCallback(glfw_error_callback);
     if (const char* use_x11 = std::getenv("QUANTUM_LAB_USE_X11"); use_x11 && use_x11[0] == '1') {
         glfwInitHint(GLFW_PLATFORM, GLFW_PLATFORM_X11);
@@ -816,6 +829,9 @@ int run_app(int argc, char** argv) {
 
     setup_linux_desktop_integration();
 
+    AppState app;
+    app.profiles.open(AppSettings::config_dir() / "profiles");
+    AppSettings::profile_dir = app.profiles.dir();
     AppSettings settings;
     settings.load();
 
@@ -854,11 +870,10 @@ int run_app(int argc, char** argv) {
     ImGui_ImplGlfw_InitForOpenGL(window, true);
     ImGui_ImplOpenGL3_Init("#version 330");
 
-    AppState app;
     app_init(app, resolve_presets_dir(argc, argv));
 
     while (!glfwWindowShouldClose(window)) {
-        if (app.vqe_auto_running || app.qaoa_auto_running || ImGui::IsAnyMouseDown())
+        if (app.vqe_auto_running || app.qaoa_auto_running || workbench_animating() || ImGui::IsAnyMouseDown())
             glfwPollEvents();
         else
             glfwWaitEventsTimeout(1.0 / 30.0);
@@ -872,7 +887,8 @@ int run_app(int argc, char** argv) {
         int display_w, display_h;
         glfwGetFramebufferSize(window, &display_w, &display_h);
         glViewport(0, 0, display_w, display_h);
-        glClearColor(0.753f, 0.753f, 0.753f, 1.0f);
+        const float back = theme::light ? 1.0f : 0.0f;
+        glClearColor(back, back, back, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT);
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 

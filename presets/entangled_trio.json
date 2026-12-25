@@ -2,7 +2,19 @@
   "version": 1,
   "num_qubits": 3,
   "category": "Basics",
-  "description": "Explore three linked qubits. Sweep the first Ry, then compare how q0 and q2 respond. The S and T gates change phase without changing the probabilities.",
+  "description": "Three linked qubits to explore. Sweep the first Ry, then compare how q0 and q2 respond. S and T change the phase but not the probabilities.",
+  "guide": {
+    "intro": "Three linked qubits with uneven odds. Together these gates show the three things a gate can do: move chances, link qubits and shift phases.",
+    "steps": [
+      "q0 tips part of the way toward 1. Think of it as a weighted coin.",
+      "q2 becomes a fair coin. It still has nothing to do with q0.",
+      "q1 now always matches q0, so these two are linked.",
+      "q2 leans toward 1, but only when q1 is 1. That ties q2 to the other two.",
+      "This shifts the phase wherever q1 is 1. The colors move and the bars don't.",
+      "The same idea with a smaller shift, wherever q2 is 1."
+    ],
+    "result": "Four results are possible. q0 and q1 always match, and when they are 1, q2 is usually 1 too. The phases from S and T leave no trace in these counts."
+  },
   "operations": [
     {"gate": "Ry", "column": 0, "qubit": 0, "param1": 1.35},
     {"gate": "H", "column": 0, "qubit": 2},

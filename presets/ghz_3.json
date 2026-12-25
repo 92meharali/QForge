@@ -2,7 +2,16 @@
   "version": 1,
   "num_qubits": 3,
   "category": "Basics",
-  "description": "GHZ state (|000> + |111>) / sqrt(2)",
+  "description": "Three qubits that read all 0 or all 1.",
+  "guide": {
+    "intro": "This stretches the Bell pair to three qubits. All three share one outcome.",
+    "steps": [
+      "q0 becomes an equal mix. This is the only source of chance in the circuit.",
+      "q1 follows q0 in each part of the mix, so the first two are linked.",
+      "q2 follows as well. All three are linked, and only two results are left."
+    ],
+    "result": "Only 000 and 111 appear, about half the time each. Read any one qubit and you know the other two."
+  },
   "operations": [
     { "gate": "H", "column": 0, "qubit": 0 },
     { "gate": "CNOT", "column": 1, "qubit": 0, "qubit2": 1 },

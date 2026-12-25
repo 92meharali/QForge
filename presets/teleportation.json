@@ -1,14 +1,28 @@
 {
   "version": 1,
   "num_qubits": 3,
-  "category": "Advanced",
-  "description": "Coherent teleportation. Prepare any input on q0, then inspect q2 after the controlled corrections.",
+  "category": "Algorithms",
+  "description": "Moves a state from q0 to q2. The first gate prepares that state. Change its angle to send something else.",
+  "guide": {
+    "intro": "Teleportation moves the state of one qubit onto another. q0 holds the state, and q1 and q2 are a shared pair. Keep an eye on the 25%.",
+    "steps": [
+      "This prepares something to send. q0 now reads 1 a quarter of the time.",
+      "The first step of the shared pair.",
+      "q1 and q2 are linked. The sender keeps q1 and the receiver gets q2.",
+      "The sender ties the state on q0 to her half of the pair.",
+      "q0 and q1 now look like plain coin flips. The state is no longer in either of them alone.",
+      "First correction: the receiver flips q2 wherever q1 is 1. The 25% is back, now on q2.",
+      "Second correction: it repairs the phase wherever q0 is 1. q2 now holds exactly what q0 started with."
+    ],
+    "result": "The last digit is 1 about a quarter of the time, just like q0 at the start. The first two digits are now random. The state was moved, not copied."
+  },
   "operations": [
-    {"gate": "H", "column": 0, "qubit": 1},
-    {"gate": "CNOT", "column": 1, "qubit": 1, "qubit2": 2},
-    {"gate": "CNOT", "column": 2, "qubit": 0, "qubit2": 1},
-    {"gate": "H", "column": 3, "qubit": 0},
-    {"gate": "CNOT", "column": 4, "qubit": 1, "qubit2": 2},
-    {"gate": "CZ", "column": 5, "qubit": 0, "qubit2": 2}
+    {"gate": "Ry", "column": 0, "qubit": 0, "param1": 1.0471975511965976},
+    {"gate": "H", "column": 1, "qubit": 1},
+    {"gate": "CNOT", "column": 2, "qubit": 1, "qubit2": 2},
+    {"gate": "CNOT", "column": 3, "qubit": 0, "qubit2": 1},
+    {"gate": "H", "column": 4, "qubit": 0},
+    {"gate": "CNOT", "column": 5, "qubit": 1, "qubit2": 2},
+    {"gate": "CZ", "column": 6, "qubit": 0, "qubit2": 2}
   ]
 }

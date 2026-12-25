@@ -2,7 +2,15 @@
   "version": 1,
   "num_qubits": 2,
   "category": "Basics",
-  "description": "SWAP test: X on q0 then SWAP should move excitation to q1",
+  "description": "Moves a 1 from the first qubit to the second.",
+  "guide": {
+    "intro": "A swap trades the states of two qubits. To see it work, one of them has to be different first.",
+    "steps": [
+      "q0 becomes 1, so there is something to move.",
+      "The 1 moves to q1 and the 0 comes back to q0. Nothing is copied, only traded."
+    ],
+    "result": "Every run gives 01. q0 is the first digit, so the 1 has moved from q0 to q1."
+  },
   "operations": [
     { "gate": "X", "column": 0, "qubit": 0 },
     { "gate": "SWAP", "column": 1, "qubit": 0, "qubit2": 1 }
