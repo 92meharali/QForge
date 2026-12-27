@@ -2,6 +2,8 @@ build/
 build-win/
 build-win-native/
 dist/
+!android/dist/
+!android/dist/app-debug.apk
 compile_commands.json
 circuit_export.json
 circuit.qasm
